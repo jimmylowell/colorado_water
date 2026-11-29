@@ -61,7 +61,7 @@
     </div>
     <div class="card">
       <h3>Current values</h3>
-      <p>reservoirs.csv, but with Colorado DWR telemetry readings from the daily refresh replacing the snapshot wherever a station reported.</p>
+      <p>Every reservoir with its newest recorded reading: Colorado DWR telemetry from the daily refresh, else the published reading of the July snapshot, with its date. Storage is blank where there is neither.</p>
       <button class="dlbtn" id="dl-live">Download current CSV</button>
       <div class="livestat" id="livestat">Loading the daily readings…</div>
     </div>
@@ -69,7 +69,7 @@
 
   <section class="prose">
     <h2>Every reservoir in the set</h2>
-    <p>Rows marked <b>live</b> carry Colorado DWR telemetry from the daily refresh. <b>Observed</b> rows carry a published, dated reading; <b>basin estimate</b> rows are scaled to their basin's NRCS percent of median because no same-day public reading was available.</p>
+    <p>Rows marked <b>live</b> carry Colorado DWR telemetry from the daily refresh, with its date. <b>Observed</b> rows carry a published, dated reading from the July snapshot. A reservoir with neither says <b>no reading</b>, with storage and percent blank; nothing is estimated in its place.</p>
   </section>
   <div class="tablewrap"><table class="dtable" id="restable"></table></div>
 
@@ -96,8 +96,8 @@
     <h2>Column dictionary</h2>
     <ul>
       <li><b>capacity_af / storage_af</b> — total and current storage in acre-feet. An acre-foot covers one acre a foot deep, roughly what two to three Front Range households use in a year.</li>
-      <li><b>pct_of_median</b> — storage against this station's median for this calendar week, 100 = a normal year. When live, it is <i>derived</i> from the reading and the baked median; otherwise it carries the operator's or basin's reported figure.</li>
-      <li><b>confidence / method</b> — <i>observed / measured</i>: a published, dated reading; <i>live / derived</i>: DWR telemetry from the daily refresh, compared to the baked median; <i>basin estimate / estimated</i>: scaled from the basin's percent of median.</li>
+      <li><b>pct_of_median</b> — the reading against this reservoir's own median for the week of the reading, 100 = a normal year, derived from the reading and the baked median. Blank where there is no reading or no median.</li>
+      <li><b>confidence / method</b> — <i>live / derived</i>: DWR telemetry from the daily refresh, compared to the baked median (<i>measured</i> where there is no median); <i>observed / measured</i>: a published, dated reading; <i>no reading</i>: neither, so storage and percent are blank.</li>
       <li><b>role</b> — <i>water supply</i>, or <i>flood control</i> for the Corps of Engineers pools (Cherry Creek, Bear Creek): well-known lakes that are not drinking supply. Their capacity_af is the small permanent pool, and percent-of-median is blank because normal storage does not apply.</li>
       <li><b>dwr_telemetry_abbrev</b> — Colorado DWR station code, usable directly against the <a href="https://dwr.state.co.us/Tools/Stations" rel="noopener">CDSS station tools</a> and REST API.</li>
     </ul>
@@ -157,21 +157,22 @@ python3 scripts/fetch_live.py      <span style="color:#8a8069"># today's reading
 <script>
 "use strict";
 /* the external scripts above are deferred, so this inline block waits for
-   DOMContentLoaded — by then RES/LIVE_STO/pmAt all exist */
+   DOMContentLoaded — by then RES, LIVE_STO and recToday all exist */
 window.addEventListener('DOMContentLoaded',function(){
 const BN=Object.fromEntries(BASINS.map(b=>[b.id,b.n]));
 function rowsNow(){
   return RES.slice().sort((a,b)=>b.cap-a.cap).map(r=>{
-    const lv=LIVE_STO[r.id];
+    /* recorded readings only: telemetry, else the published reading, else none */
+    const lv=recToday(r), lp=!lv&&lastPublished(r), rd=lv||lp;
     return {
       id:r.id,n:r.n,basin:BN[r.b],river:r.r,cap:r.cap,
       role:r.fc?'flood control':'water supply',
-      sto:Math.round(lv?lv.sto:r.sto),
-      pm:r.fc?'':pmAt(r,NOW),
-      conf:lv?'live':(r.c==='obs'?'observed':'basin estimate'),
-      method:r.fc?'—':(lv?(resMedianNow(r)>0?'derived':'measured'):(r.c==='obs'?'measured':'estimated')),
-      asof:lv?lv.asOf:(r.d||''),
-      src:lv?'Colorado DWR telemetry '+r.dwr:(r.s||'basin % of median (NRCS, 1 Jun 2026)'),
+      sto:rd?Math.round(rd.sto):'',
+      pm:r.fc||!rd||rd.pm==null?'':rd.pm,
+      conf:lv?'live':(lp?'observed':'no reading'),
+      method:r.fc||!rd?'—':(lv&&lv.pm!=null?'derived':'measured'),
+      asof:rd?rd.date:'',
+      src:lv?'Colorado DWR telemetry '+r.dwr:(lp?lp.src:''),
       lat:r.lat,lon:r.lon
     };
   });
@@ -182,7 +183,7 @@ function renderTable(){
     '<tr><th>Reservoir</th><th>Basin</th><th>River</th><th>Role</th><th class="num">Capacity (AF)</th>'
     +'<th class="num">Storage (AF)</th><th class="num">% of normal</th><th>Confidence</th><th>Method</th><th>As of</th><th>Source</th></tr>'
     +rowsNow().map(r=>`<tr><td><b>${r.n}</b></td><td>${r.basin}</td><td>${r.river}</td><td>${r.role}</td>`
-      +`<td class="num">${fmt(r.cap)}</td><td class="num">${fmt(r.sto)}</td><td class="num">${r.pm===''?'—':r.pm+'%'}</td>`
+      +`<td class="num">${fmt(r.cap)}</td><td class="num">${r.sto===''?'':fmt(r.sto)}</td><td class="num">${r.pm===''?'—':r.pm+'%'}</td>`
       +`<td>${r.conf}</td><td>${r.method}</td><td>${r.asof}</td><td>${r.src}</td></tr>`).join('');
 }
 function csvEscape(v){v=String(v);return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v;}

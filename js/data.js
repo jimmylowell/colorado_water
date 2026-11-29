@@ -78,11 +78,6 @@ const RESHUE_FALLBACK={shadow:H.blue,willow:H.blue,wolford:H.blue,riflegap:H.blu
    ===================================================================== */
 const MONTHS=['Oct 2025','Nov 2025','Dec 2025','Jan 2026','Feb 2026','Mar 2026','Apr 2026','May 2026','Jun 2026','Jul 2026','Aug 2026','Sep 2026'];
 const NOW=11;
-/* SNAP_MI is the month the baked reservoir readings (r.sto / r.pm) and the
-   base flows (FLOWQ) were taken in. Scaling a snapshot value to another month
-   goes through pmFactor/qFactor RELATIVE TO THIS MONTH, not to NOW — once NOW
-   moved past the snapshot month the two stopped being the same thing. */
-const SNAP_MI=9;
 /* the snapshot's as-of date — anything that anchors "now" to the baked data
    reads this rather than hard-coding a date that silently goes stale */
 const SNAP_DATE='2026-07-22';
@@ -118,7 +113,8 @@ const PMH=(function(){
    daily flow at the mapped gages over the sum of their weekly medians — the
    same arithmetic the map's old headline strip used. The hand
    series below is the pre-derivation fallback, kept only for a build that
-   could not fetch the gage record. Drives the timeline animation (qFactor). */
+   could not fetch the gage record. No page scales a flow by it; it is
+   written to the basin history CSV by scripts/make_csvs.py. */
 const FLOWPCT_FALLBACK=[55,50,48,45,46,135,70,55,34,44,54,55];
 const FLOWPCT=(typeof FLOWPCT_DERIVED!=='undefined'&&FLOWPCT_DERIVED.length===MONTHS.length
   &&FLOWPCT_DERIVED.every(v=>v>0))?FLOWPCT_DERIVED.slice():FLOWPCT_FALLBACK.slice();
@@ -145,16 +141,10 @@ function wyDay(s){
   const y=d.getMonth()>=9?d.getFullYear():d.getFullYear()-1;
   return {wy:y+1,day:Math.floor((d-new Date(y,9,1,12))/864e5)+1};
 }
-function pmFactor(b,mi){ return (PMH[b]?PMH[b][mi]/PMH[b][SNAP_MI]:1); }
 /* week-of-year index 0..51, matching the baked weekly medians in normals.js */
 function weekIdx(d){ d=d||new Date();
   const day=Math.floor((d-new Date(d.getFullYear(),0,0))/864e5);
   return Math.max(0,Math.min(51,Math.floor((day-1)/7))); }
-/* this-week baked median storage (AF) for a reservoir, or null if none baked */
-function resMedianNow(r){
-  const s=(typeof RES_NORMALS!=='undefined')&&RES_NORMALS[r.id];
-  return s?s[weekIdx()]:null;
-}
 /* this-week baked median streamflow (cfs) for a USGS gage id, or null */
 function gageMedianNow(site){
   const s=(typeof GAGE_NORMALS!=='undefined')&&GAGE_NORMALS[site];
@@ -199,19 +189,6 @@ function gageMedianSource(site){
     return `Colorado DWR’s published daily record (CDSS station ${ab}), ${m.from} to ${m.to.slice(0,4)}, since USGS stopped publishing this gage`;}
   return `USGS daily values from 1991`;
 }
-function stoAt(r,mi){
-  if(mi===NOW&&LIVE_STO[r.id])return Math.min(r.cap*1.05,LIVE_STO[r.id].sto);
-  return Math.min(r.cap*1.02, r.sto*pmFactor(r.b,mi));
-}
-function pmAt(r,mi){
-  if(mi===NOW&&LIVE_STO[r.id]){
-    const med=resMedianNow(r);
-    if(med>0)return Math.round(LIVE_STO[r.id].sto/med*100);      /* derived: live ÷ real median */
-    if(r.pm>0&&r.sto>0)return Math.round(LIVE_STO[r.id].sto/(r.sto/(r.pm/100))*100);
-  }
-  return Math.round(r.pm*pmFactor(r.b,mi));
-}
-function qFactor(mi){ return FLOWPCT[mi]/FLOWPCT[SNAP_MI]; }
 /* What can honestly be said about a reservoir now: its newest reading and
    that reading's date. kind 'reading' = DWR telemetry from data/live.json
    (today = from the newest day); 'obs' = the published reading of the July
@@ -321,9 +298,12 @@ function basinStats(bid,mi){
   const pct=Math.round(PMH[bid]?PMH[bid][mi]:100);
   const inb=RES.filter(r=>r.b===bid&&!r.fc);
   const cap=inb.reduce((s,r)=>s+r.cap,0);
-  const below=inb.filter(r=>pmAt(r,mi)<95).length;
+  /* below normal: of the reservoirs with a recorded reading for that month
+     and a median (recMonth), how many sit under 95% of it */
+  const withPct=inb.map(r=>recMonth(r,mi)).filter(rd=>rd&&rd.pm!=null);
+  const below=withPct.filter(rd=>rd.pm<95).length;
   const largest=inb.slice().sort((a,c)=>c.cap-a.cap)[0]||null;
-  return {pct,count:inb.length,cap,below,largest};
+  return {pct,count:inb.length,cap,below,nPct:withPct.length,largest};
 }
 
 /* =====================================================================

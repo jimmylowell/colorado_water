@@ -308,7 +308,7 @@ function basinSummaryHTML(bid,home,mode){
     +`<span class="bx-pct" style="color:${rampText(st.pct)}">${st.pct}% of normal on 30 September</span></div>`
     +`<p class="bx-blurb">${W(BASININFO[bid]||'')}</p>`
     +`<div class="bx-stats">${slope}<span>${st.count} reservoirs</span>`
-    +`<span>${kaf(st.cap)} KAF full</span><span>${st.below} below normal</span>`
+    +`<span>${kaf(st.cap)} KAF full</span>${st.nPct?`<span>${st.below} of ${st.nPct} reporting below normal</span>`:''}`
     +`${st.largest?`<span>largest: ${cleanName(st.largest.n)}</span>`:''}</div>`;
 }
 function basinExplorer(home,mode){
