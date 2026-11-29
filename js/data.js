@@ -236,6 +236,68 @@ function readingWhen(rd){
   if(rd.today)return 'today';
   return rd.kind==='est'?'estimate for '+fmtDay(rd.date):'on '+fmtDay(rd.date);
 }
+/* ---- Recorded readings only (docs/design.md) ----
+   Each of these returns a recorded reading with its date, or null. Nothing
+   is scaled from another month, another reservoir or a basin's ratio. */
+const DAY_MON=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+/* "2026-07-16" or "16 Jul 2026" -> "2026-07-16"; a date with no day -> null */
+function isoDay(s){
+  if(!s)return null;
+  if(/^\d{4}-\d\d-\d\d$/.test(s))return s;
+  const m=/^(\d{1,2}) ([A-Z][a-z]{2}) (\d{4})$/.exec(s);
+  if(!m||DAY_MON.indexOf(m[2])<0)return null;
+  return m[3]+'-'+String(DAY_MON.indexOf(m[2])+1).padStart(2,'0')+'-'+m[1].padStart(2,'0');
+}
+/* the month index (0..11 of MONTHS) a date names, or -1 */
+function monthOfDay(s){
+  if(!s)return -1;
+  const iso=isoDay(s);
+  const key=iso?DAY_MON[+iso.slice(5,7)-1]+' '+iso.slice(0,4):(/^([A-Z][a-z]{2}) (\d{4})$/.test(s)?s:'');
+  return MONTHS.indexOf(key);
+}
+/* the reservoir's own weekly median (acre-feet) for the week of a date, or null */
+function medAt(r,dateStr){
+  const nr=(typeof RES_NORMALS!=='undefined')&&RES_NORMALS[r.id];
+  const iso=isoDay(dateStr);
+  if(!nr||!iso)return null;
+  const m=nr[weekIdx(new Date(iso+'T12:00:00'))];
+  return m>0?m:null;
+}
+function pctOf(r,sto,dateStr){const m=medAt(r,dateStr);return m?Math.round(sto/m*100):null;}
+/* DWR telemetry from data/live.json, with its date; nothing else */
+function recToday(r){
+  const L=LIVE_STO[r.id];
+  if(!L||!(L.sto>0))return null;
+  return {sto:L.sto,pm:pctOf(r,L.sto,L.asOf),date:L.asOf,
+    today:!!LIVE_META.day&&L.asOf===LIVE_META.day,kind:'reading'};
+}
+/* the published reading typed in the July snapshot (c:'obs'), or null */
+function lastPublished(r){
+  return (r.c==='obs'&&r.d&&r.sto>0)?{sto:r.sto,pm:pctOf(r,r.sto,r.d),date:r.d,src:r.s||'',kind:'obs'}:null;
+}
+/* month mi of water year 2026: the CDSS month-end reading, else the
+   published reading when its date falls in that month, else null */
+function recMonth(r,mi){
+  const e=(typeof RES_MONTH_END!=='undefined')&&RES_MONTH_END.res[r.id]&&RES_MONTH_END.res[r.id][mi];
+  if(e)return {sto:e.v,pm:pctOf(r,e.v,e.d),date:e.d,today:false,kind:'month',src:'CDSS daily storage'};
+  const p=lastPublished(r);
+  if(p&&monthOfDay(p.date)===mi)return Object.assign({today:false},p);
+  return null;
+}
+/* one basin in month mi, shaped like basinToday: storage summed over the
+   supply reservoirs with a month-end reading and a median, over the sum of
+   those medians; how many reported of how many */
+function basinMonth(bid,mi){
+  const inb=RES.filter(r=>(bid==='all'||r.b===bid)&&!r.fc);
+  let sto=0,med=0,n=0;
+  if(typeof RES_MONTH_END!=='undefined')inb.forEach(r=>{
+    const e=RES_MONTH_END.res[r.id]&&RES_MONTH_END.res[r.id][mi]; if(!e)return;
+    const m=medAt(r,e.d); if(!m)return;
+    sto+=e.v; med+=m; n++;
+  });
+  const cap=inb.reduce((s,r)=>s+r.cap,0);
+  return {pct:med>0?Math.round(sto/med*100):null,n,count:inb.length,sto,med,cap};
+}
 /* One basin from the newest day's readings only: storage summed over the
    reservoirs that reported that day, against the sum of their medians for
    that week. Reservoirs with no reading that day are left out and counted. */
