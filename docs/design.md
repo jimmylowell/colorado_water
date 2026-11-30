@@ -34,10 +34,12 @@ forward to the map.
   (`basinToday` in `js/data.js`). It says how many of the basin's reservoirs
   reported. A basin with none says so and is drawn blank; nothing is
   estimated in its place.
-- A reservoir with no reading that day shows its last one with that reading's
-  date (`readingOf`, `readingWhen`): a DWR reading up to 14 days old, a
-  published reading from the July snapshot, or the snapshot's estimate,
-  labelled as one.
+- On Today and How it works, a reservoir with no reading that day shows its
+  last one with that reading's date (`readingOf`, `readingWhen`): a DWR
+  reading up to 14 days old, a published reading from the July snapshot, or
+  the snapshot's estimate, labelled as one. The map, the report's
+  month-by-month player and the Data page show recorded readings only (next
+  section).
 - Snow so far is the fixed 43-site SNOTEL panel of the snowpack-by-decade
   chart (`data/snow_panel.json`, built by `scripts/build_snow_panel.py` with
   that chart's rule). The day is the newest on which at least 85% of the
@@ -91,6 +93,47 @@ forward to the map.
 - If the daily file does not load, Today says so and shows no basin figures.
 - Every other figure carries its own date. The report page loads no daily
   readings, so nothing on it can move into the new year.
+
+## Recorded readings only
+
+The map page, the report's month-by-month player, the snow-in charts, a
+reservoir's month-by-month line and the Data page show a reservoir's storage
+only from a recorded reading. Nothing is scaled from another month, another
+reservoir or a basin's ratio.
+
+- A recorded reading is one of three things, each with its date:
+  1. DWR telemetry from `data/live.json` (`LIVE_STO`).
+  2. A month-end reading of water year 2026 from the CDSS daily storage
+     record, in `js/res_months.js` (`RES_MONTH_END`, built by
+     `scripts/build_res_months.py`): the newest reading dated in the month's
+     last 7 days.
+  3. A published reading typed in the July snapshot: `c:'obs'` in `RES`, with
+     its date `d` and its source `s`. It belongs to the month its date names
+     and to no other.
+- A `c:'est'` value in `RES` is not a reading and is not shown on these
+  pages.
+- Percent of normal is a reading divided by that reservoir's own weekly
+  median in `RES_NORMALS` for the week of the reading's date (`medAt` in
+  `js/data.js`). A reservoir with no median shows its storage and no percent.
+- Storage is shown as recorded, even above the capacity listed in `RES`
+  (Chatfield's CDSS readings reach 1.22 times it); only the drawn fill stops
+  at the top of the glass.
+- Where there is no reading, the page says "no reading" and draws the glass
+  empty with the dashed outline.
+- The map page is today's page: it shows `recToday` (telemetry, with its
+  date) and names no month. The report's player shows, for each month,
+  `recMonth`: the month-end reading, else the published reading dated in
+  that month.
+- A basin in a month is storage summed over its supply reservoirs with a
+  month-end reading and a median, over the sum of those medians, with how
+  many of the basin's reservoirs reported (`basinMonth`), like `basinToday`.
+- A trend arrow comes from DWR's week-on-week change on the map page; in a
+  month, only from two month-end readings in a row.
+- River ribbon widths are schematic and say so; a flow figure is a gage's
+  reading from `data/live.json` or nothing.
+- Sums and percents of recorded values are fine. `scripts/smoke_dom.mjs`
+  fails if a page calls a scaling function or shows a figure with no
+  recorded reading behind it.
 
 ## The words
 
@@ -162,6 +205,7 @@ The October report is a new `water-year-<year>.html` built like
 | Streamflow, daily | USGS NWIS, [waterservices.usgs.gov](https://waterservices.usgs.gov/); CDSS for the DWR-operated gages and for any gage whose newest USGS value is over 14 days old (Rio Grande near Del Norte and South Platte at Kersey, whose USGS records end in 2003 and 2000) | daily, `scripts/fetch_live.py` |
 | What each reading's flag means | DWR: CDSS [station flags table](https://dwr.state.co.us/Rest/GET/api/v2/referencetables/stationflags/?format=json&dataSource=DWR); USGS: the qualifier list in each NWIS response, and USGS's [service notes](https://waterservices.usgs.gov/docs/instantaneous-values/instantaneous-values-details/) | daily, `scripts/fetch_live.py` |
 | Weekly medians, monthly basin history | CDSS daily from 2005, USGS daily values from 1991 | on rebuild, `scripts/build_normals.py` |
+| Reservoir storage at each month's end, water year 2026 | Colorado DWR CDSS telemetry, daily storage, [telemetrytimeseriesday](https://dwr.state.co.us/Rest/GET/Help/Api/GET-api-v2-telemetrystations-telemetrytimeseriesday) (`parameter=STORAGE`), 1 October 2025 to 30 September 2026: the newest reading in each month's last 7 days | once, `scripts/build_res_months.py` |
 | Weekly flow medians, Rio Grande near Del Norte and South Platte at Kersey | Colorado DWR's published daily streamflow in CDSS for RIODELCO and PLAKERCO, [surfacewatertsday](https://dwr.state.co.us/Rest/GET/Help/Api/GET-api-v2-surfacewater-surfacewatertsday), 1 January 1991 to 3 November 2026, the same span as the other gages, since USGS's daily values for these two end in 2003 and 2000. Not CDSS telemetry daily values: in winter those run far above the published record (Del Norte, January and February 1998: telemetry median 2,050 cfs, published 230 cfs) | on rebuild, `scripts/build_normals.py`, for any gage whose newest USGS value is over 14 days old |
 | Snowpack, by basin and by decade | NRCS AWDB SNOTEL snow-water equivalent, [wcc.sc.egov.usda.gov](https://wcc.sc.egov.usda.gov/); a fixed panel of 43 sites for the decades | on rebuild, `scripts/build_normals.py` |
 | Lake Powell, every September | USBR Upper Colorado daily storage, [usbr.gov/uc](https://www.usbr.gov/uc/water/hydrodata/reservoir_data/919/csv/17.csv) | on rebuild, `scripts/build_normals.py` |

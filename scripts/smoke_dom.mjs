@@ -477,5 +477,79 @@ console.log('Agency flags: one flagged gage, one clean');
   noErrors(m,'map page: still no script errors');
 }
 
+/* ---------------- recorded readings only ---------------- */
+/* docs/design.md, *Recorded readings only*: no page scales a reading to
+   another month; a reservoir with no reading says so and is drawn empty. */
+console.log('Recorded readings only');
+{
+  /* (a) no page calls a scaling function */
+  const files=[...fs.readdirSync(path.join(ROOT,'js')).filter(f=>f.endsWith('.js')).map(f=>'js/'+f),
+    ...fs.readdirSync(ROOT).filter(f=>f.endsWith('.html'))];
+  const calls=files.filter(f=>/\b(stoAt|pmAt|pmFactor|qFactor)\(/.test(fs.readFileSync(path.join(ROOT,f),'utf8')));
+  ok(calls.length===0,'no file in js/ or *.html calls stoAt, pmAt, pmFactor or qFactor'+(calls.length?' ('+calls.join(', ')+')':''));
+
+  /* month-end readings, read here from the file itself */
+  const RME=new Function(fs.readFileSync(path.join(ROOT,'js/res_months.js'),'utf8')+';return RES_MONTH_END;')();
+  const MONTHS_=['Oct 2025','Nov 2025','Dec 2025','Jan 2026','Feb 2026','Mar 2026','Apr 2026','May 2026','Jun 2026','Jul 2026','Aug 2026','Sep 2026'];
+  const monthRe=new RegExp('\\b('+MONTHS_.join('|')+')\\b');
+
+  /* (b) map.html, with one telemetered reservoir missing from the daily file */
+  const GONE='mcphee';
+  const L=JSON.parse(JSON.stringify(LIVE)); delete L.res[GONE]; if(L.delta)delete L.delta[GONE];
+  const m=await load('map.html',{live:L});
+  noErrors(m,'map page: no script errors');
+  const md=m.document, W=m.window;
+  W.eval(`state.basin='all';state.tap=null;state.selected=${JSON.stringify(GONE)};state.selectedNode=null;draw();renderSheet();`);
+  const sheet=md.getElementById('sheet');
+  ok(/no reading/.test(sheet.textContent),'map page: a reservoir missing from the daily file says no reading');
+  const node=[...md.querySelectorAll('#viz g.node-hit')].find(g=>g.getAttribute('aria-label')==='McPhee Reservoir');
+  ok(node&&!node.querySelector('rect[clip-path]'),'map page: its glass has no fill');
+  ok(node&&!!node.querySelector('path[stroke-dasharray]'),'map page: its glass is dashed');
+  ok(!monthRe.test(md.getElementById('viz').textContent+' '+sheet.textContent),'map page: names no month of the water year');
+  const est=W.eval(`JSON.stringify(RES.filter(r=>r.c==='est'&&!LIVE_STO[r.id]).map(r=>r.id))`);
+  W.eval(`state.selected=${JSON.stringify(JSON.parse(est)[0])};renderSheet();`);
+  ok(/no reading/.test(sheet.textContent)&&!/basin estimate|estimate for|reconstructed|basin-scaled|Timeline mode/i.test(sheet.textContent),'map page: a basin-estimate reservoir with no telemetry says no reading, not an estimate');
+  W.eval(`state.view='flow';state.selected=null;draw();`);
+  ok(/RIBBON WIDTH IS SCHEMATIC/.test(md.getElementById('viz').textContent),'map page: the flow view says ribbon widths are schematic');
+  noNaN(md.getElementById('viz'),'map page');
+  noNaN(sheet,'map sheet');
+  const m2=await load('map.html',{live:L,hash:'#m=3'});
+  ok(!monthRe.test(m2.document.getElementById('viz').textContent),'map page: #m= in the address does not switch it to a month');
+
+  /* (c) the report's player, every month */
+  const p=await load('water-year-2026.html');
+  noErrors(p,'player: no script errors');
+  const pd=p.document, PW=p.window;
+  const res=JSON.parse(PW.eval(`JSON.stringify(RES.map(r=>({id:r.id,n:r.n,c:r.c,d:r.d||null,sto:r.sto})))`));
+  let wrong=[],cfs=[],shown=0,none=0;
+  for(let mi=0;mi<12;mi++){
+    PW.eval(`setMonth(${mi});state.view='map';draw();`);
+    if(/\d\s*cfs/.test(pd.getElementById('viz').textContent))cfs.push(MONTHS_[mi]);
+    for(const r of res){
+      const e=RME.res[r.id]&&RME.res[r.id][mi];
+      const pub=r.c==='obs'&&r.d&&r.d.endsWith(MONTHS_[mi])?r.sto:null;
+      const want=e?e.v:pub;
+      PW.eval(`state.selected=${JSON.stringify(r.id)};state.selectedNode=null;renderSheet();`);
+      const row=[...pd.querySelectorAll('#sheet table.rows tr')].find(tr=>/^Storage$/.test(tr.querySelector('td.lab')?.textContent||''));
+      const got=row?row.children[1].textContent:'';
+      const exp=want!=null?Math.round(want).toLocaleString('en-US')+' AF':'no reading';
+      if(got!==exp)wrong.push(`${r.id} ${MONTHS_[mi]}: ${got} (want ${exp})`);
+      if(want!=null)shown++;else none++;
+    }
+  }
+  ok(wrong.length===0,`player: every reservoir's storage is its recorded reading or no reading, 12 months (${shown} readings, ${none} no reading)`
+    +(wrong.length?'\n    '+wrong.slice(0,5).join('\n    '):''));
+  ok(cfs.length===0,'player: no flow figure in cfs on the map'+(cfs.length?' ('+cfs.join(', ')+')':''));
+  noErrors(p,'player: still no script errors');
+
+  /* (d) the Data page leaves storage blank where there is no reading */
+  const dp=await load('data.html',{live:LIVE});
+  const estNo=JSON.parse(dp.window.eval(`JSON.stringify(RES.filter(r=>r.c==='est'&&!LIVE_STO[r.id]).map(r=>r.n))`));
+  const trs=[...dp.document.querySelectorAll('#restable tr')];
+  const blank=estNo.every(n=>{const tr=trs.find(t=>t.querySelector('td b')?.textContent===n);return tr&&tr.children[5].textContent===''&&/no reading/.test(tr.textContent);});
+  ok(estNo.length>0&&blank,`Data page: the ${estNo.length} basin-estimate reservoirs with no telemetry have blank storage and say no reading`);
+  noErrors(dp,'Data page: no script errors');
+}
+
 if(failures){console.error('\n'+failures+' FAILURES');process.exit(1);}
 console.log('\nsmoke_dom: all green');

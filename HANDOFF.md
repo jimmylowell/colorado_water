@@ -69,12 +69,31 @@
   Wikipedia or the agency.
 - **State, "today"** — "Today", "right now" and "live" appear only on a figure
   from the newest day's readings (`LIVE_META.day`, the newest `asOf` in
-  `data/live.json`). `readingOf(r)` in `js/data.js` gives each reservoir its
-  newest reading and that reading's date; `basinToday(bid)` sums the
-  reservoirs that reported that day against their medians for that week. The
-  map page (`viz.js`) still uses `stoAt`/`pmAt`, which scale the July snapshot
-  to September where there is no reading; it labels readings with their date
-  but was not reworked.
+  `data/live.json`). `readingOf(r)` in `js/data.js` gives Today and How it
+  works each reservoir's newest reading and that reading's date;
+  `basinToday(bid)` sums the reservoirs that reported that day against their
+  medians for that week. The map page (`map.html`) is today's page: each
+  reservoir shows its DWR telemetry with its date (`recToday`) or "no
+  reading", it names no month, and a `#m=` in its address is ignored.
+- **State, recorded readings only** — The map page, the report's
+  month-by-month player, the snow-in charts, a reservoir's hydrograph and the
+  Data page show storage only from a recorded reading: DWR telemetry, a
+  month-end reading of water year 2026 from the CDSS daily record
+  (`js/res_months.js`, built by `scripts/build_res_months.py`), or a dated
+  published reading in the month its date names. Method:
+  [docs/design.md](docs/design.md), *Recorded readings only*. `stoAt`,
+  `pmAt`, `pmFactor` and `qFactor` are deleted, and `scripts/smoke_dom.mjs`
+  fails if a page calls one. Flow-view ribbon widths are schematic and say
+  so; a flow figure is a gage's reading or nothing. 27 of the 30 DWR stations
+  in `RES` have a month-end reading for all 12 months; Steamboat Lake
+  (STELAKCO), Gross Reservoir (GROSRECO) and Standley Lake (STALAKCO) have
+  none in water year 2026. The player shows a reading for 330 of its 624
+  reservoir-months and "no reading" for 294; the map page on the
+  28 November 2026 file shows a reading for 27 of 52 reservoirs.
+- **State, Chatfield** — Its CDSS storage reaches 35,122 acre-feet
+  (28 February 2026), 1.22 times the 28,709 listed as its capacity in `RES`.
+  It is shown as recorded and only the glass's fill stops at the top; the
+  data smoke check allows 1.25 times capacity for that reason.
 - **State, hosting** — water.myjimmycloud.com is Cloudflare Pages project
   `colorado-water` (`colorado-water.pages.dev`), a direct upload, with the
   domain a proxied CNAME to that address. A merge or the daily data commit
@@ -111,10 +130,33 @@
   Colorado–Big Thompson Project), Roberts as "Colorado's longest water
   tunnel" (Wikipedia: "one of the world's longest"). Sanchez's low levels are
   stated from its own weekly medians (5–11% of capacity).
-- **Decided, method** — The month-by-month figures are derived from CDSS
-  daily storage against weekly medians (`PMH_DERIVED`); the Yampa & White's
-  are a hand-anchored estimate. About's Methods now says so (it said NRCS
-  reports).
+- **Decided, method** — The basin percents month by month (`PMH`: the
+  report's year-end map, its typed figures, the basin history CSV) are
+  derived from CDSS daily storage against weekly medians (`PMH_DERIVED`); the
+  Yampa & White's are a hand-anchored estimate (`PMH_FALLBACK`). The player
+  shows each reservoir's own month-end reading, not a basin percent.
+- **Decided, year-end "below normal" (2026-11-29)** — The report's year-end
+  basin view counts reservoirs below 95% of median from their 30 September
+  2026 month-end readings (`recMonth`), and says of how many. Not from
+  today's telemetry: the report loads no daily readings, and a November
+  reading is not a 30 September one.
+- **Open, typed report figures on a hand series** — No reservoir in the
+  Yampa & White reported in any month of water year 2026 (Steamboat Lake,
+  its one DWR station, has no CDSS storage in the year), so its monthly
+  series is the hand-typed `PMH_FALLBACK`. Resting on it: `secStorage2026`'s
+  "Yampa & White 78%, an estimate", and the Yampa figure on the report's
+  30 September basin map (`basinStats`, from `PMH`). No other basin had a
+  month with no reservoir reporting; the Gunnison's figures (69%, 23%, 83%)
+  rest on Blue Mesa alone, 1 of its 7 reservoirs. The figures were not
+  edited.
+- **Open, snow-in storage** — The South Platte's and the Yampa & White's
+  storage panels say "no reading" every month: Gross Reservoir and Steamboat
+  Lake are in each basin's `BASIN_TCAP` set and have no CDSS storage in
+  water year 2026.
+- **Open, estimates on other pages** — Today and How it works still label a
+  `c:'est'` value "estimate for 22 Jul 2026" through `readingOf`, and
+  `data/reservoirs.csv` (`scripts/make_csvs.py`) still carries them with
+  method `estimated`.
 - **Next** — Changes on this project go straight live when their checks
   pass: build on a branch, merge into main and deploy main. After any fetch,
   check `data/hydro.json` still holds 43 or more series: when the USGS

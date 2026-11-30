@@ -73,10 +73,9 @@
     <ul>
       <li><b>Committed data.</b> The site renders from files in its repository, so it works offline. The reservoir and gage snapshot is dated 22 Jul 2026. The monthly history, weekly medians and Lake Powell series were rebuilt from the agencies’ records on 4 Nov 2026.</li>
       <li><b>Daily readings.</b> Once a day a job collects Colorado DWR CDSS telemetry (reservoir storage, and flow at the two DWR-operated gages) and USGS NWIS (flow at the other 16 gages). Visitors never query the agencies. A reading from that day is labelled <i>live</i>; an older one carries its date.</li>
-      <li><b>Observed and estimated.</b> Solid-outlined glasses carry a published, dated reading (Denver Water, USBR, Northern Water, DWR). Dash-outlined glasses have none and show an estimate, labelled as one.</li>
-      <li><b>The month-by-month player is a reconstruction.</b> Each basin’s monthly percent of median is derived from CDSS daily storage against each reservoir’s weekly median; the Yampa &amp; White has no reporting reservoir, so its months are an estimate. Reservoirs are scaled by their basin’s figure. It shows the year’s shape, not a gage record.</li>
+      <li><b>Recorded readings only.</b> A glass on the map is filled only from a dated reading: DWR telemetry on the map, and in the report’s month-by-month player each reservoir’s month-end reading from the CDSS daily storage record. A reservoir with no reading is drawn empty with a dashed outline and marked no reading; nothing is estimated in its place.</li>
       <li><b>Hydrographs are measured.</b> A reservoir or gage in the data sheet draws about a year of daily CDSS storage or daily mean flow. The ▼ marker is the past week’s storage slope (1 acre-foot a day is about 0.5 cfs).</li>
-      <li><b>Flow composition is arithmetic.</b> The flow view traces each river’s makeup edge by edge from the headwaters; diversions take proportional slices of typical late-July flows.</li>
+      <li><b>Flow composition is arithmetic.</b> The flow view traces each river’s makeup edge by edge from the headwaters; diversions take proportional slices of typical late-July flows. Ribbon widths are schematic, not readings.</li>
       <li><b>Braid, flow view only.</b> Braid splits a river into its source shares, which needs the flow diagram’s tree of edges. On the map a river is one line with one blended color.</li>
       <li>Every series is downloadable as <a href="data.html">plain CSV</a>, with source and as-of columns per row.</li>
     </ul>

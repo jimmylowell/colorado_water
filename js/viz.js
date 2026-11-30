@@ -42,6 +42,19 @@ function padHull(h,m){
    ===================================================================== */
 const state={view:'map',basin:'all',mode:'blend',minCap:0,measOnly:false,mi:NOW,
   selected:null,selectedNode:null,live:{},playing:null,tap:null};
+/* Recorded readings only (docs/design.md). map.html has no slider and is
+   today's page: each reservoir shows its DWR telemetry with its date, or no
+   reading. The report's player (water-year-2026.html, #tslider) shows each
+   month's recorded month-end reading, or no reading. Nothing is scaled. */
+const TODAY_MODE=!document.getElementById('tslider');
+function rec(r){return TODAY_MODE?recToday(r):recMonth(r,state.mi);}
+/* the date medians are read for when a reservoir has no reading */
+function refDay(){
+  if(TODAY_MODE)return LIVE_META.day;
+  const [mo,y]=MONTHS[state.mi].split(' ');const m=DAY_MON.indexOf(mo)+1;
+  return y+'-'+String(m).padStart(2,'0')+'-'+String(new Date(Date.UTC(+y,m,0)).getUTCDate()).padStart(2,'0');
+}
+function recWhen(rd){return rd?readingWhen(rd):'no reading';}
 
 /* =====================================================================
    COMPOSITION SOLVER
@@ -98,7 +111,7 @@ function resColour(rid){
 }
 function passesFilter(r){
   if(r.cap<state.minCap)return false;
-  if(state.measOnly&&r.c!=='obs'&&!LIVE_STO[r.id])return false;
+  if(state.measOnly&&!rec(r))return false;
   return true;
 }
 /* ---- the glass ----
@@ -111,7 +124,8 @@ function passesFilter(r){
 const {glassDims,glassPathD,fillLevel}=CW_CHARTS;
 let GID=0;
 function drawGlass(grp,r,color,S,bright){
-  const {h,a,b}=glassDims(r.cap,S), est=r.c==='est'&&!LIVE_STO[r.id];
+  const rd=rec(r);
+  const {h,a,b}=glassDims(r.cap,S), est=!rd; /* dashed and empty = no reading */
   grp.append('rect').attr('x',-a-5).attr('y',-h-6).attr('width',2*a+10).attr('height',h+18)
      .attr('fill','transparent');
   const d=glassPathD(h,a,b);
@@ -121,14 +135,14 @@ function drawGlass(grp,r,color,S,bright){
      .attr('stroke-dasharray',est?'2.5 2.5':null);
   const cid='c'+r.id+(GID++);
   grp.append('clipPath').attr('id',cid).append('path').attr('d',d);
-  const y=Math.min(h,fillLevel(stoAt(r,state.mi)/r.cap,h,a,b));
-  if(y>0.3){
+  const y=rd?Math.min(h,fillLevel(Math.min(1,rd.sto/r.cap),h,a,b)):0;
+  if(rd&&y>0.3){
     grp.append('rect').attr('x',-a).attr('y',-y).attr('width',2*a).attr('height',y)
        .attr('fill',color).attr('opacity',bright?1:.92).attr('clip-path',`url(#${cid})`);
     grp.append('line').attr('x1',-a).attr('x2',a).attr('y1',-y).attr('y2',-y)
        .attr('stroke','#071119').attr('stroke-width',.8).attr('opacity',.6).attr('clip-path',`url(#${cid})`);
   }
-  const med=medianFullPct(r,state.mi)/100;
+  const med=medianFullPct(r)/100;
   if(med>0){
     const ym=fillLevel(med,h,a,b);
     const wm=b+(a-b)*Math.min(ym/h,1);
@@ -142,23 +156,23 @@ function glassRing(grp,r,S){
   grp.append('path').attr('d',glassPathD(h+7,a+5,b+5)).attr('transform','translate(0,3.5)')
      .attr('fill','none').attr('stroke','#EDE6D6').attr('stroke-width',1.4);
 }
-/* storage trend as cfs, + = drawing down. Live weekly slope when we have
-   it and the timeline sits on now; else the monthly reconstruction —
-   snapshot-only on both sides of the difference, so live values never
-   get compared against reconstructed ones. */
-function drawdownCfs(r,mi){
-  if(mi===NOW&&LIVE_DELTA[r.id]!=null)return LIVE_DELTA[r.id];
-  if(mi>0){
-    const snap=m=>Math.min(r.cap*1.02,r.sto*pmFactor(r.b,m));
-    return -(snap(mi)-snap(mi-1))/30.4*0.50417;
-  }
-  return 0;
+/* storage trend as cfs, + = drawing down, or null. On today's page, DWR's
+   week-on-week change from data/live.json; in a month, the difference of
+   this month's and last month's month-end readings over the days between
+   them (acre-feet a day times 0.50417 is cfs). Nothing otherwise. */
+function drawdownCfs(r){
+  if(TODAY_MODE)return LIVE_DELTA[r.id]!=null?LIVE_DELTA[r.id]:null;
+  const mi=state.mi, R=(typeof RES_MONTH_END!=='undefined')&&RES_MONTH_END.res[r.id];
+  if(!R||mi<1||!R[mi]||!R[mi-1])return null;
+  const days=(new Date(R[mi].d+'T12:00:00Z')-new Date(R[mi-1].d+'T12:00:00Z'))/864e5;
+  return days>0?-(R[mi].v-R[mi-1].v)/days*0.50417:null;
 }
-function medianFullPct(r,mi){
+/* the reservoir's weekly median as a percent of capacity, for the tick on
+   the glass: for the week of its reading, else of the page's day */
+function medianFullPct(r){
   if(r.fc)return 0; /* flood pools have no "normal storage" to compare against */
-  const pm=pmAt(r,mi),sto=stoAt(r,mi);
-  if(!pm)return 0;
-  return Math.min(140,(sto/(pm/100))/r.cap*100);
+  const rd=rec(r), m=medAt(r,rd?rd.date:refDay());
+  return m?Math.min(140,m/r.cap*100):0;
 }
 
 /* =====================================================================
@@ -276,13 +290,9 @@ function ribbonPath(S,W,a,b){ /* a,b: fractions across width, 0=one edge */
 /* Port stacking: each node distributes its in/out edges across slots so
    ribbons dock side by side instead of piling on one point. */
 function layoutFlow(){
-  const qf=qFactor(state.mi);
+  /* ribbon width is schematic: the edge's typical flow in G, never a reading */
   const qmax=Math.max(...G.edges.map(e=>e.q||1));
-  const Wof=e=>{
-    const live=NODE[e.t].gage&&state.live[NODE[e.t].gage];
-    const q=(live||e.q||1)*qf;
-    return Math.max(2.4,26*Math.sqrt(Math.min(1.5,q/qmax)));
-  };
+  const Wof=e=>Math.max(2.4,26*Math.sqrt(Math.min(1.5,(e.q||1)/qmax)));
   G.edges.forEach(e=>{e.W=Wof(e);});
   G.nodes.forEach(n=>{
     const inn=G.edges.filter(e=>e.t===n.id).sort((a,b)=>NODE[a.f].y-NODE[b.f].y);
@@ -475,8 +485,8 @@ function drawMap(){
     drawGlass(gfx,r,resColour(r.id),1);
     if(state.selected===r.id)glassRing(gfx,r,1);
     else if(isTap)glassRing(gfx,r,1);
-    const dd=drawdownCfs(r,state.mi);
-    if(Math.abs(dd)>15){
+    const dd=drawdownCfs(r);
+    if(dd!=null&&Math.abs(dd)>15){
       const gd=glassDims(r.cap,1),tx=gd.a+5,ty=-gd.h*0.55;
       gfx.append('path')
         .attr('d',dd>0?`M${tx},${ty} l8,0 l-4,6.5 z`:`M${tx},${ty+6.5} l8,0 l-4,-6.5 z`)
@@ -489,7 +499,8 @@ function drawMap(){
     LABELS.push({el:lab.node(),x:cx,y:cy,
       pri:isTap?1e9+r.cap:(isFcTap?5e8:(tapRes?r.cap*0.02:r.cap)),
       bx0:-name.length*3.4,by0:3,bx1:name.length*3.4,by1:16,minK:isTap||isFcTap?0.1:null});
-    node.append('title').text(`${r.n} · ${r.fc?'flood control':pmAt(r,state.mi)+'% of normal'}`);
+    {const rd=rec(r);
+     node.append('title').text(`${r.n} · ${!rd?'no reading':(r.fc?'flood control · ':'')+kaf(rd.sto)+' KAF'+(!r.fc&&rd.pm!=null?' · '+rd.pm+'% of normal':'')+' · '+recWhen(rd)}`);}
     const pickRes=()=>{state.selected=r.id;state.selectedNode=RESNODE[r.id]||null;commit();zoomBasinOf(r.b);};
     node.on('click',ev=>{if(ev.defaultPrevented)return;pickRes();});
     node.on('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pickRes();}});
@@ -511,9 +522,9 @@ function drawMap(){
 
   g.append('text').attr('x',PAD.l).attr('y',40).attr('class','lbl-big')
    .text((state.basin==='all'?'ALL BASINS':BASINS.find(b=>b.id===state.basin).n.toUpperCase())
-     +' · '+list.length+' RESERVOIRS · '+kaf(list.reduce((s,r)=>s+r.cap,0))+' KAF CAPACITY · '+MONTHS[state.mi].toUpperCase());
+     +' · '+list.length+' RESERVOIRS · '+kaf(list.reduce((s,r)=>s+r.cap,0))+' KAF CAPACITY'+(TODAY_MODE?'':' · '+MONTHS[state.mi].toUpperCase()));
 
-  d3.select('#viewnote').text('Glasses = reservoirs (level = storage) · ◆ = USGS gages · dashed lines = tunnels under the Divide · click anything for detail · zoom in for more labels');
+  d3.select('#viewnote').text('Glasses = reservoirs (level = storage) · dashed empty glass = no reading · ◆ = USGS gages · dashed lines = tunnels under the Divide · click anything for detail · zoom in for more labels');
 }
 
 /* =====================================================================
@@ -533,7 +544,6 @@ function drawFlow(){
     while(grew){grew=false;G.edges.forEach(e=>{if(DOWN.has(e.f)&&!DOWN.has(e.t)){DOWN.add(e.t);grew=true;}});}
   }
   const offN=id=>DOWN&&!DOWN.has(id);
-  const qf=qFactor(state.mi);
 
   g.append('rect').attr('x',0).attr('y',0).attr('width',FW).attr('height',FH)
     .attr('fill','transparent')
@@ -595,8 +605,7 @@ function drawFlow(){
       });
     }
     if(!off){ /* drift dashes downstream; a release visibly speeds the march */
-      const live=NODE[e.t].gage&&state.live[NODE[e.t].gage];
-      const q=(live||e.q||1)*qf;
+      const q=e.q||1; /* schematic, like the width */
       const dur=Math.max(1.2,Math.min(8,140/Math.sqrt(q+1)));
       const mx=(a.x+b.x)/2;
       layer.append('path')
@@ -646,21 +655,22 @@ function drawFlow(){
         .attr('height',dims.h+10).attr('rx',4).attr('fill','#071119').attr('opacity',.78);
       if(dimRes){
         gfx.append('path').attr('d',glassPathD(dims.h,dims.a,dims.b)).attr('fill','#0D1B24')
-           .attr('stroke','#2A4757').attr('stroke-width',1).attr('stroke-dasharray',r.c==='est'?'2.5 2.5':null);
+           .attr('stroke','#2A4757').attr('stroke-width',1).attr('stroke-dasharray',rec(r)?null:'2.5 2.5');
       }else{
         drawGlass(gfx,r,col,0.8,true);
       }
       if(state.selected===r.id)glassRing(gfx,r,0.8);
       /* storage trend: is the glass being drawn down to feed the river? */
-      const dd=drawdownCfs(r,state.mi);
+      const dd=drawdownCfs(r), rd=rec(r);
       const ly=dims.h/2*1.25+12;
       const lab=grp.append('g').attr('class','lab');
       lab.append('text').attr('x',0).attr('y',ly).attr('class','lbl')
         .attr('text-anchor','middle').text(n.l);
       const sub=lab.append('text').attr('x',0).attr('y',ly+11.5).attr('class','pmlbl')
-        .attr('text-anchor','middle').attr('fill',rampText(pmAt(r,state.mi)))
-        .text(pmAt(r,state.mi)+'%'+(dimRes?'':(dd>15?' · drawing down ~'+fmt(dd)+' cfs':(dd<-15?' · filling ~'+fmt(-dd)+' cfs':''))));
-      if(!dimRes&&Math.abs(dd)>15){
+        .attr('text-anchor','middle').attr('fill',rd&&rd.pm!=null?rampText(rd.pm):'#8FA3AE')
+        .text((!rd?'no reading':(rd.pm!=null&&!r.fc?rd.pm+'%':kaf(rd.sto)+' KAF'))
+          +(dimRes||dd==null?'':(dd>15?' · drawing down ~'+fmt(dd)+' cfs':(dd<-15?' · filling ~'+fmt(-dd)+' cfs':''))));
+      if(!dimRes&&dd!=null&&Math.abs(dd)>15){
         const tx=dims.a+7,ty=-dims.h*0.5;
         gfx.append('path')
           .attr('d',dd>0?`M${tx},${ty} l9,0 l-4.5,7 z`:`M${tx},${ty+7} l9,0 l-4.5,-7 z`)
@@ -688,8 +698,7 @@ function drawFlow(){
         .attr('transform','rotate(45)');
       if(state.selectedNode===n.id&&!state.selected)
         grp.append('circle').attr('r',11).attr('fill','none').attr('stroke','#EDE6D6').attr('stroke-width',1.3);
-      const edge=G.edges.find(e=>e.t===n.id);
-      const q=live!=null?live:(edge?Math.round(edge.q*qf):null);
+      const q=live!=null?live:null; /* a reading, or no number */
       const lab=grp.append('g').attr('class','lab');
       lab.append('text').attr('x',0).attr('y',-17).attr('class','lbl').attr('text-anchor','middle').text(n.l);
       lab.append('text').attr('x',0).attr('y',-6).attr('class','gval').attr('text-anchor','middle')
@@ -718,7 +727,7 @@ function drawFlow(){
       CSTEXT.push({el:grp.append('text').attr('x',n.x).attr('y',n.y-17).attr('class','xlbl').attr('text-anchor','middle')
         .text(n.l).node(),x:n.x,y:n.y-17,p:0.5,o:dimX?.35:1});
       CSTEXT.push({el:grp.append('text').attr('x',n.x).attr('y',n.y+23).attr('class','xq').attr('text-anchor','middle')
-        .text(fmt(FLOWQ[n.id]*qFactor(state.mi))+' cfs leaving').node(),x:n.x,y:n.y+23,p:0.5,o:dimX?.35:1});
+        .text(n.gage&&state.live[n.gage]!=null?fmt(state.live[n.gage])+' cfs leaving · live':'').node(),x:n.x,y:n.y+23,p:0.5,o:dimX?.35:1});
       grp.on('click',ev=>{if(ev.defaultPrevented)return;
         state.selectedNode=n.id;state.selected=null;commit();});
       grp.on('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();
@@ -737,13 +746,13 @@ function drawFlow(){
   });
 
   g.append('text').attr('x',44,).attr('y',30).attr('class','lbl-big')
-   .text('FLOW & MIXING · '+MONTHS[state.mi].toUpperCase()+' · RIBBON WIDTH = FLOW · COLOR = SOURCE MIX');
+   .text('FLOW & MIXING · RIBBON WIDTH IS SCHEMATIC, NOT A READING · COLOR = SOURCE MIX');
 
   d3.select('#viewnote').text(DOWN
     ?'Showing where '+(NODE[state.selectedNode].l||'this water')+'’s water goes · everything off its downstream path is dimmed · click open water to clear'
     :state.mode==='blend'
     ?'Blend · ribbon color is the flow-weighted mix of everything upstream · ▼ = drawing down storage · dashed = tunnel under the Divide'
-    :'Braid · each ribbon splits into its source shares · widths are the arithmetic · dashed = tunnel under the Divide');
+    :'Braid · each ribbon splits into its source shares · widths are schematic · dashed = tunnel under the Divide');
 }
 
 /* =====================================================================
@@ -768,7 +777,7 @@ function fillSegments(r,col){
 }
 function renderSheet(){
   const s=document.getElementById('sheet');
-  const mi=state.mi, past=mi!==NOW;
+  const mi=state.mi;
 
   if(state.selectedNode&&!state.selected){
     const n=NODE[state.selectedNode];
@@ -778,7 +787,7 @@ function renderSheet(){
       <h2>${n.l}</h2>
       <div class="sub">${n.side==='w'?'West slope':'East slope'} · ${BASINS.find(b=>b.id===n.sys).n}</div>
       <table class="rows">
-        <tr><td class="lab">Flow (${MONTHS[mi]})</td><td>${fmt((live||FLOWQ[state.selectedNode])*(live?1:qFactor(mi)))} cfs${live?' · live':''}</td></tr>
+        <tr><td class="lab">Flow</td><td>${live?fmt(live)+' cfs · live':'no reading'}</td></tr>
         ${(()=>{const med=n.gage&&gageMedianNow(n.gage);
           if(live&&med>0){const p=Math.round(live/med*100);
             return `<tr><td class="lab">Percent of normal</td><td style="color:${rampText(p,'paper')}">${p}%</td></tr>`;}
@@ -788,7 +797,7 @@ function renderSheet(){
       </table>
       ${n.gage?'<div class="hydro" id="hydrobox"></div>':''}
       ${compBlockHTML(state.selectedNode,'What this water is')}
-      <div class="prov">${live&&gageMedianNow(n.gage)>0?`<b>Live · measured flow, derived %.</b> Flow is the latest instantaneous reading (USGS NWIS, or DWR telemetry at the DWR-operated gages). Percent of normal = that reading ÷ this gage's median for this week, built from ${gageMedianSource(n.gage)} (<span style="font-family:var(--mono)">scripts/build_normals.py</span>). `:''}<b>Composition</b> is traced edge by edge from the headwaters, with diversions taking a proportional slice, a schematic model. Base flows are typical late-July 2026 values${past?', scaled by the statewide monthly flow index for '+MONTHS[mi]:''}.</div>`;
+      <div class="prov">${live&&gageMedianNow(n.gage)>0?`<b>Live · measured flow, derived %.</b> Flow is the latest instantaneous reading (USGS NWIS, or DWR telemetry at the DWR-operated gages). Percent of normal = that reading ÷ this gage's median for this week, built from ${gageMedianSource(n.gage)} (<span style="font-family:var(--mono)">scripts/build_normals.py</span>). `:''}<b>Composition</b> is traced edge by edge from the headwaters, with diversions taking a proportional slice, a schematic model. Ribbon widths are schematic.</div>`;
     if(n.gage&&window.CW_HYDRO)CW_HYDRO.mount(document.getElementById('hydrobox'),{kind:'gage',site:n.gage,label:n.l});
     return;
   }
@@ -796,10 +805,11 @@ function renderSheet(){
     const t=state.tap;
     const rows=t.res.map(id=>{
       const r=RESBY[id];if(!r)return'';
-      const pm=pmAt(r,mi);
+      const rd=rec(r);
       return `<tr class="taprow" data-res="${id}" style="cursor:pointer">
         <td class="lab" style="text-transform:none;font-size:11px">${r.n}</td>
-        <td style="color:${rampText(pm,'paper')}">${pm}%<span style="color:#5f5949;font-weight:400"> · ${kaf(stoAt(r,mi))} KAF</span></td></tr>`;
+        ${rd?`<td${rd.pm!=null?` style="color:${rampText(rd.pm,'paper')}"`:''}>${rd.pm!=null?rd.pm+'%':''}<span style="color:#5f5949;font-weight:400">${rd.pm!=null?' · ':''}${kaf(rd.sto)} KAF · ${recWhen(rd)}</span></td>`
+          :`<td style="color:#5f5949;font-weight:400">no reading</td>`}</tr>`;
     }).join('');
     s.innerHTML=`
       <div class="tag"><span>Your water · ZIP ${t.zip}</span><span class="badge obs">tap</span></div>
@@ -807,7 +817,7 @@ function renderSheet(){
       <div class="sub">${t.prov}${t._approx?' · nearest mapped system':''}</div>
       ${t._approx?`<div class="prov" style="margin-top:0;margin-bottom:10px;font-size:11px">No exact provider on file for ZIP ${t.zip}, so this is the nearest mapped system. Your provider, and near the Divide sometimes the basin, may differ.</div>`:''}
       ${t.desc?`<div class="prov" style="margin-top:0;margin-bottom:12px;font-size:11px;color:#3c3a33">${t.desc}</div>`:''}
-      ${t.res.length?`<div style="font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#5f5949;margin:12px 0 4px">Your reservoirs today</div>
+      ${t.res.length?`<div style="font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#5f5949;margin:12px 0 4px">Your reservoirs${TODAY_MODE?', newest readings':' · '+MONTHS[mi]}</div>
       <table class="rows">${rows}</table>`:''}
       ${t.fcres&&t.fcres.length?`<div style="font-family:var(--mono);font-size:9.5px;letter-spacing:.16em;text-transform:uppercase;color:#5f5949;margin:12px 0 4px">The lakes you see — not your supply</div>
       <table class="rows">${t.fcres.map(id=>{const r=RESBY[id];return r?`<tr class="taprow" data-res="${id}" style="cursor:pointer">
@@ -824,19 +834,24 @@ function renderSheet(){
   if(!state.selected&&state.basin!=='all'){
     const b=BASINS.find(x=>x.id===state.basin);
     const west=WEST.includes(b.id);
-    const {pct,count,cap,below,largest}=basinStats(b.id,mi);
+    const bt=TODAY_MODE?basinToday(b.id):basinMonth(b.id,mi);
+    const inb=RES.filter(r=>r.b===b.id&&!r.fc), count=inb.length, cap=inb.reduce((t,r)=>t+r.cap,0);
+    const withPct=inb.map(rec).filter(rd=>rd&&rd.pm!=null), below=withPct.filter(rd=>rd.pm<95).length;
+    const largest=inb.slice().sort((a,c)=>c.cap-a.cap)[0]||null, lrd=largest&&rec(largest);
     const gg=(typeof GAGE_META!=='undefined')?Object.keys(GAGE_META).filter(x=>GAGE_META[x].basin===b.id):[];
     const rivers=[...new Set(RIVERS.filter(rv=>rv.b===b.id).map(rv=>rv.n))];
     const tuns=[...new Set(MAP_TUNNELS.filter(t=>t.fb===b.id||t.tb===b.id).map(t=>t.n))];
     const cn=n=>n.replace(/ (Reservoir|Res\.|Lake)$/,'');
     s.innerHTML=`
-      <div class="tag"><span>Basin</span><span>${west?'West slope':'East slope'} · ${MONTHS[mi]}</span></div>
+      <div class="tag"><span>Basin</span><span>${west?'West slope':'East slope'}${TODAY_MODE?'':' · '+MONTHS[mi]}</span></div>
       <h2>${b.n}</h2>
       <div class="sub">${count} reservoirs · ${kaf(cap)} KAF when full</div>
       <table class="rows">
-        <tr><td class="lab">Storage vs normal</td><td style="color:${rampText(pct,'paper')}">${pct}% of median</td></tr>
-        <tr><td class="lab">Below normal</td><td>${below} of ${count} reservoirs</td></tr>
-        ${largest?`<tr><td class="lab">Largest</td><td>${cn(largest.n)} · <span style="color:${rampText(pmAt(largest,mi),'paper')}">${pmAt(largest,mi)}%</span></td></tr>`:''}
+        <tr><td class="lab">Storage vs normal</td>${bt.pct!=null
+          ?`<td><span style="color:${rampText(bt.pct,'paper')}">${bt.pct}% of median</span> · ${bt.n} of ${bt.count} reservoirs reported${TODAY_MODE&&LIVE_META.day?', '+fmtDay(LIVE_META.day):''}</td>`
+          :'<td>no reading</td>'}</tr>
+        <tr><td class="lab">Below normal</td><td>${withPct.length?below+' of the '+withPct.length+' reservoirs with a percent':'no reading'}</td></tr>
+        ${largest?`<tr><td class="lab">Largest</td><td>${cn(largest.n)} · ${lrd&&lrd.pm!=null?`<span style="color:${rampText(lrd.pm,'paper')}">${lrd.pm}%</span> · ${recWhen(lrd)}`:(lrd?kaf(lrd.sto)+' KAF · '+recWhen(lrd):'no reading')}</td></tr>`:''}
         <tr><td class="lab">Streamgages</td><td>${gg.length}</td></tr>
       </table>
       ${BASININFO[b.id]?`<div class="prov" style="font-size:12px;color:#4a4636">${wikify(BASININFO[b.id])}</div>`:''}
@@ -855,35 +870,41 @@ function renderSheet(){
     return;
   }
   const r=RESBY[state.selected];
-  const sto=stoAt(r,mi), pm=pmAt(r,mi);
-  const fill=sto/r.cap*100, med=medianFullPct(r,mi);
-  const deficit=pm?Math.round(sto/(pm/100)-sto):null;
-  const lv=!past&&LIVE_STO[r.id];
+  const rd=rec(r), lp=!rd&&lastPublished(r);
+  const fill=rd?rd.sto/r.cap*100:0, med=medianFullPct(r);
+  const medAF=rd?medAt(r,rd.date):null;
+  const deficit=!r.fc&&rd&&medAF?Math.round(medAF-rd.sto):null;
   const badge=r.fc?`<span class="badge est">flood control</span>`
-    :lv?`<span class="badge obs">live</span>`
-    :r.c==='obs'&&!past?`<span class="badge obs">measured</span>`
-    :`<span class="badge est">${past?'reconstructed':'basin estimate'}</span>`;
+    :!rd?`<span class="badge est">no reading</span>`
+    :rd.today?`<span class="badge obs">live</span>`
+    :`<span class="badge obs">measured</span>`;
+  const rdSrc=!rd?'':rd.kind==='reading'?'DWR telemetry'+(r.dwr?' '+r.dwr:'')+(rd.today?' · live':'')
+    :rd.kind==='month'?'CDSS daily storage, month-end':(rd.src||'published');
+  const pctWords=`Percent of normal = that reading ÷ this reservoir's own median for that week of the year, built from CDSS daily storage since 2005 (<span style="font-family:var(--mono)">scripts/build_normals.py</span>).`;
+  const noMed='No weekly median is built for this reservoir, so no percent is shown.';
   const col=resColour(r.id), nid=RESNODE[r.id];
   s.innerHTML=`
     <div class="tag"><span>${BASINS.find(b=>b.id===r.b).n}</span>${badge}</div>
     <h2>${r.n}</h2>
-    <div class="sub">on the ${r.r} · ${MONTHS[mi]}</div>
+    <div class="sub">on the ${r.r}${TODAY_MODE?'':' · '+MONTHS[mi]}</div>
     <div class="gauge">
       <div class="gaugebar">
-        <div class="gaugefill" style="width:${Math.min(100,fill).toFixed(1)}%">${fillSegments(r,col)}</div>
-        ${r.fc?'':`<div class="gaugemed" style="left:${Math.min(100,med).toFixed(1)}%"></div>`}
+        <div class="gaugefill" style="width:${Math.min(100,fill).toFixed(1)}%">${rd?fillSegments(r,col):''}</div>
+        ${r.fc||!med?'':`<div class="gaugemed" style="left:${Math.min(100,med).toFixed(1)}%"></div>`}
       </div>
-      <div class="gaugelbl"><span>${fill.toFixed(0)}% full</span><span>${r.fc?'of the permanent pool':'normal: '+med.toFixed(0)+'%'}</span></div>
+      <div class="gaugelbl"><span>${rd?fill.toFixed(0)+'% full':'no reading'}</span><span>${r.fc?'of the permanent pool':(med?'normal: '+med.toFixed(0)+'%':'no median')}</span></div>
     </div>
     <table class="rows">
-      <tr><td class="lab">Storage</td><td>${fmt(sto)} AF</td></tr>
+      <tr><td class="lab">Storage</td><td>${rd?fmt(rd.sto)+' AF':'no reading'}</td></tr>
       <tr><td class="lab">${r.fc?'Permanent pool':'Capacity'}</td><td>${fmt(r.cap)} AF</td></tr>
       ${r.fc?`<tr><td class="lab">Role</td><td>flood control · USACE</td></tr>`
-        :`<tr><td class="lab">Percent of normal</td><td style="color:${rampText(pm,'paper')}">${pm}%</td></tr>`}
-      ${!r.fc&&deficit>0?`<tr><td class="lab">Below normal by</td><td>${fmt(deficit)} AF</td></tr>`:''}
-      <tr><td class="lab">Reading</td><td>${past?'basin-scaled':(lv?lv.asOf+' · live':(r.d||'1 Jun 2026 basin'))}</td></tr>
+        :`<tr><td class="lab">Percent of normal</td>${rd&&rd.pm!=null?`<td style="color:${rampText(rd.pm,'paper')}">${rd.pm}%</td>`:`<td>${rd?'no median':'no reading'}</td>`}</tr>`}
+      ${deficit>0?`<tr><td class="lab">Below normal by</td><td>${fmt(deficit)} AF</td></tr>`:''}
+      <tr><td class="lab">Reading</td><td>${rd?fmtDay(rd.date)+' · '+rdSrc:'no reading'}</td></tr>
+      ${lp?`<tr><td class="lab">Last published</td><td>${fmt(lp.sto)} AF · ${fmtDay(lp.date)} · ${lp.src}</td></tr>`:''}
       ${(()=>{
-        const dd=drawdownCfs(r,mi);
+        const dd=drawdownCfs(r);
+        if(dd==null)return '';
         if(dd>15)return `<tr><td class="lab">Storage trend</td><td style="color:#8a3a1d">drawing down ~${fmt(dd)} cfs</td></tr>`;
         if(dd<-15)return `<tr><td class="lab">Storage trend</td><td style="color:#1d5c4a">filling ~${fmt(-dd)} cfs</td></tr>`;
         return '';
@@ -891,14 +912,16 @@ function renderSheet(){
     </table>
     <div class="hydro" id="hydrobox"></div>
     <div class="prov">${r.fc
-      ? `<b>Flood control</b> A U.S. Army Corps of Engineers dam, not a drinking-water supply. The pool shown${lv?' (live via DWR '+r.dwr+', read '+lv.asOf+')':''} is the small permanent one kept for recreation and sediment. The dam's far larger flood space sits empty on purpose, waiting for a storm. It is on this map because you see it from the highway, and because the water you drink is somewhere else.`
-      : past
-      ? `<b>Timeline mode</b> Storage rescaled by the ${BASINS.find(b=>b.id===r.b).n} basin's NRCS monthly percent of median (interpolated between reports). A reconstruction of basin conditions, not a gage record for this reservoir.`
-      : lv
-        ? `<b>Live · measured storage, derived %.</b> Storage from Colorado DWR telemetry (station ${r.dwr}), read ${lv.asOf}. ${resMedianNow(r)?`Percent of normal = that reading ÷ this reservoir's own median for this week of the year, built from CDSS daily storage since 2005 (<span style="font-family:var(--mono)">scripts/build_normals.py</span>).`:`Percent of normal compares to the basin's NRCS median.`}`
-      : r.c==='obs'
-        ? `<b>Source</b> ${r.s}. Storage as published for ${r.d}. Percent of normal compares to the NRCS 1991–2020 median for this calendar day.`
-        : `<b>Estimate</b> No same-day public reading was available; scaled to the basin's reported percent of median (NRCS, 1 June 2026).`}</div>
+      ? `<b>Flood control</b> A U.S. Army Corps of Engineers dam, not a drinking-water supply. The pool shown${rd?' ('+rdSrc+', '+fmtDay(rd.date)+')':''} is the small permanent one kept for recreation and sediment. The dam's far larger flood space sits empty on purpose, waiting for a storm. It is on this map because you see it from the highway, and because the water you drink is somewhere else.`
+      : !rd
+        ? `<b>No reading</b> ${TODAY_MODE
+            ?(r.dwr?`DWR telemetry station ${r.dwr} has no reading in the daily file.`:'No daily reading is published for this reservoir.')
+            :`No month-end reading for ${MONTHS[mi]} in the CDSS daily storage record${r.dwr?'':' (no DWR station)'}.`} Nothing is estimated in its place.`
+      : rd.kind==='reading'
+        ? `<b>Measured storage, derived %.</b> Storage from Colorado DWR telemetry (station ${r.dwr}), read ${fmtDay(rd.date)}. `+(rd.pm!=null?pctWords:noMed)
+      : rd.kind==='month'
+        ? `<b>Month-end reading.</b> Storage from the CDSS daily storage record (DWR station ${r.dwr}) on ${fmtDay(rd.date)}, the newest reading in the month's last 7 days (<span style="font-family:var(--mono)">scripts/build_res_months.py</span>). `+(rd.pm!=null?pctWords:noMed)
+        : `<b>Source</b> ${r.s}. Storage as published for ${fmtDay(r.d)}. `+(rd.pm!=null?pctWords:noMed)}</div>
     ${state.tap?`<div class="prov"><a href="#" id="backtap" style="color:#1A2730">← back to your water (ZIP ${state.tap.zip})</a></div>`:''}`;
   const bt=s.querySelector('#backtap');
   if(bt)bt.addEventListener('click',ev=>{ev.preventDefault();
@@ -946,8 +969,9 @@ function renderLegend(){
 }
 /* ---- mobile per-ZIP list (the map is hard to use on a phone) ---- */
 function miniGlass(r){
-  const frac=Math.max(0,Math.min(1,stoAt(r,state.mi)/r.cap));
-  const col=r.fc?CW_CHARTS.PAL.GLASS.fc:ramp(pmAt(r,state.mi));
+  const rd=rec(r);
+  const frac=rd?Math.max(0,Math.min(1,rd.sto/r.cap)):0;
+  const col=r.fc?CW_CHARTS.PAL.GLASS.fc:(rd&&rd.pm!=null?ramp(rd.pm):'#5C7484');
   return `<svg width="28" height="34" viewBox="0 0 28 34" aria-hidden="true">`
     +`<g transform="translate(14,32)">${CW_CHARTS.glassGlyph({h:27,a:11,b:6,frac,col,id:'zl'+r.id})}</g></svg>`;
 }
@@ -965,10 +989,10 @@ function renderZipList(){
     resIds=RES.filter(r=>(b==='all'||r.b===b)&&!r.fc).slice().sort((a,c)=>c.cap-a.cap).slice(0,14).map(r=>r.id);
     gageSites=Object.keys(GAGE_META).filter(s=>b==='all'||GAGE_META[s].basin===b);
   }
-  const resRow=id=>{const r=RESBY[id];if(!r)return'';const pm=pmAt(r,state.mi);
+  const resRow=id=>{const r=RESBY[id];if(!r)return'';const rd=rec(r),pm=rd&&rd.pm;
     return `<button class="zl-row" data-res="${id}"><span class="zl-g">${miniGlass(r)}</span>`
       +`<span class="zl-n">${r.n.replace(/ (Reservoir|Res\.|Lake)$/,'')}</span>`
-      +`<span class="zl-p" style="color:${r.fc?'#8DA4B0':rampText(pm)}">${r.fc?'flood':pm+'%'}</span></button>`;};
+      +`<span class="zl-p" style="color:${r.fc||pm==null?'#8DA4B0':rampText(pm)}">${r.fc?'flood':(!rd?'no reading':(pm!=null?pm+'%':kaf(rd.sto)+' KAF'))}</span></button>`;};
   const gageRow=s=>{const nid=GAGE_NODE[s],live=state.live[s];
     const med=(typeof gageMedianNow==='function')?gageMedianNow(s):null;
     const pct=(live!=null&&med>0)?Math.round(live/med*100):null;
@@ -1096,7 +1120,7 @@ function restoreFromHash(){
   state.basin=(q.basin&&BASINS.some(b=>b.id===q.basin))?q.basin:'all';
   state.selected=(q.r&&RESBY[q.r])?q.r:null;
   state.selectedNode=state.selected?(RESNODE[state.selected]||null):((q.n&&NODE[q.n])?q.n:null);
-  state.mi=(q.m!=null&&+q.m>=0&&+q.m<=NOW)?+q.m:NOW;
+  state.mi=(!TODAY_MODE&&q.m!=null&&+q.m>=0&&+q.m<=NOW)?+q.m:NOW; /* map.html is today's page: no month */
   state.view=(q.view==='flow')?'flow':'map';
   restoring=false;
   syncControls();

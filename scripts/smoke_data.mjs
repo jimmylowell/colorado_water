@@ -10,7 +10,7 @@ import path from 'node:path';
 const ROOT=path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const read=f=>readFileSync(path.join(ROOT,f),'utf8');
 
-const src=['js/normals.js','js/data.js','js/charts.js','js/basins_geo.js','js/basinmap.js']
+const src=['js/normals.js','js/res_months.js','js/data.js','js/charts.js','js/basins_geo.js','js/basinmap.js']
   .map(read).join('\n');
 const extract=`
 var REAL=BASINS.filter(b=>b.id!=='all');
@@ -20,6 +20,10 @@ return JSON.stringify({
   resnorm:Object.keys(RES_NORMALS),
   res:RES.map(r=>({id:r.id,b:r.b,cap:r.cap,fc:!!r.fc,dwr:r.dwr||null})),
   powell:POWELL_ANNUAL,
+  rme:RES_MONTH_END, months:MONTHS,
+  recEst:RES.filter(r=>r.c==='est'&&!r.dwr).map(r=>MONTHS.map((m,i)=>recMonth(r,i))),
+  recObs:RES.filter(r=>r.c==='obs'&&!r.dwr).map(r=>({id:r.id,d:r.d,m:MONTHS.map((m,i)=>recMonth(r,i))})),
+  basinMonths:BASINS.filter(b=>b.id!=='all').map(b=>MONTHS.map((m,i)=>basinMonth(b.id,i))),
   decades:SNOW_DECADES,
   niceTop0:window.CW_CHARTS.niceTop(0,4),
   niceTop1:window.CW_CHARTS.niceTop(37,4),
@@ -74,6 +78,36 @@ ok(d.powell.length>50&&d.powell.every(p=>Number.isFinite(p[1])&&p[1]>0),
 ok(d.powell.every((p,i)=>i===0||p[0]>d.powell[i-1][0]),'POWELL_ANNUAL years monotone');
 ok(d.decades&&d.decades.dec&&Object.keys(d.decades.dec).length>=4,'SNOW_DECADES present');
 ok(Object.values(d.decades.dec).every(x=>x.wk.length===52),'decade weeks 52-long');
+
+console.log('month-end storage (js/res_months.js)');
+{
+  const R=d.rme, ids=Object.keys(R.res);
+  ok(R.months.length===12&&R.months[0]==='2025-10'&&R.months[11]==='2026-09','RES_MONTH_END months Oct 2025 to Sep 2026');
+  ok(/CDSS/.test(R.source)&&/^\d{4}-\d\d-\d\d$/.test(R.retrieved),'RES_MONTH_END names its source and date');
+  const byId=Object.fromEntries(d.res.map(r=>[r.id,r]));
+  ok(ids.length>0&&ids.every(id=>byId[id]&&byId[id].dwr),'every RES_MONTH_END key is a RES id with a dwr station');
+  ok(ids.every(id=>R.res[id].length===12),'12 entries for each reservoir');
+  const reporting=ids.filter(id=>R.res[id].some(Boolean)).length;
+  ok(reporting>=20,`at least 20 reservoirs with a month-end reading (${reporting})`);
+  let badDate=[],badVal=[];
+  for(const id of ids)R.res[id].forEach((e,i)=>{
+    if(!e)return;
+    const [y,m]=R.months[i].split('-').map(Number);
+    const last=new Date(Date.UTC(y,m,0)).getUTCDate();
+    const day=+e.d.slice(8,10);
+    if(e.d.slice(0,7)!==R.months[i]||day<last-6||day>last)badDate.push(id+' '+e.d);
+    /* 1.25x, not 1.2x: Chatfield's recorded storage reaches 1.22 times the
+       capacity listed for it in RES; a unit error would be far larger */
+    if(!(e.v>0&&e.v<=1.25*byId[id].cap))badVal.push(id+' '+e.v);
+  });
+  ok(!badDate.length,'each date is in its month\'s last 7 days'+(badDate.length?' ('+badDate.slice(0,3)+')':''));
+  ok(!badVal.length,'each value above 0 and at most 1.25 times capacity'+(badVal.length?' ('+badVal.slice(0,3)+')':''));
+  ok(d.recEst.every(row=>row.every(x=>x===null)),'recMonth gives no reading for a c:est reservoir with no station');
+  ok(d.recObs.every(o=>o.m.filter(Boolean).length===(d.months.some(m=>o.d.endsWith(m))?1:0)),
+    'recMonth gives a published reading only in the month its date names');
+  ok(d.basinMonths.every(row=>row.every(x=>x.pct===null?x.n===0:(x.n>0&&Number.isFinite(x.pct)))),
+    'basinMonth: a percent only when a reservoir reported');
+}
 
 console.log('shared core');
 ok(Number.isFinite(d.niceTop0)&&d.niceTop0>0,'niceTop(0,4) finite ('+d.niceTop0+')');

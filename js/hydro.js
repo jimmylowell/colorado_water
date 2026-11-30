@@ -132,29 +132,11 @@ function resBand(id,t0,t1){
   const iL=wkOf(t1);out.push({t:t1,lo:bands[0][iL],hi:bands[1][iL],med:meds[iL]});
   return out;
 }
-function monthlyFallback(el,r,failed){
-  /* offline: the site's own basin-scaled monthly reconstruction, dotted.
-     `failed` = a live fetch was attempted and lost — say so, out loud. */
-  /* anchor the monthly points to the month the snapshot was taken in, not
-     to NOW — after the month list grew past the snapshot the two differ */
-  const snap=new Date(SNAP_DATE).getTime();
-  const pts=MONTHS.map((m,i)=>({t:snap-(SNAP_MI-i)*30.4*864e5,v:stoAt(r,i)}));
-  chart(el,pts,{
-    color:resColour(r.id),ymax:r.cap*1.05,dotted:true,
-    fmtY:v=>(v/1000).toFixed(0)+'k',unit:'AF',
-    band:resBand(r.id,pts[0].t,pts[pts.length-1].t),
-    lines:[{v:r.cap,color:'#7a4f19',label:'capacity'}],
-    caption:(failed?'couldn’t load the baked daily storage, so this shows the ':'')
-      +'basin-scaled monthly reconstruction (snapshot '+SNAP_DATE+') · '
-      +'shaded = 2005–now weekly min–max, dashed = median'
-  });
-}
-
 function mount(el,opts){
   if(!el)return;
   if(opts.kind==='res'){
     const r=opts.r;
-    if(!r.dwr){monthlyFallback(el,r);return;}
+    if(!r.dwr){el.innerHTML='<div class="hydro-cap">No daily storage record is published for this reservoir.</div>';return;}
     el.innerHTML='<div class="hydro-cap">loading daily storage…</div>';
     ensure('res',r.dwr).then(pts=>{
       const band=resBand(r.id,pts[0].t,pts[pts.length-1].t);
@@ -166,7 +148,7 @@ function mount(el,opts){
         caption:band?'daily storage (AF) · shaded = 2005–now weekly min–max, dashed = median · DWR '+r.dwr
                      :'daily storage (AF), trailing 12 months · DWR telemetry '+r.dwr
       });
-    }).catch(()=>monthlyFallback(el,r,true));
+    }).catch(()=>{el.innerHTML='<div class="hydro-cap">Could not load the daily storage record.</div>';});
   }else{
     el.innerHTML='<div class="hydro-cap">loading daily flows…</div>';
     ensure('gage',opts.site).then(pts=>{

@@ -520,15 +520,16 @@ function powellTable(){
    implying that 15 inches of snow "equals" 60% full.
 
    Provenance is drawn, not just captioned: the storage band and median
-   are MEASURED (CDSS daily basin totals since 2005, weekly), while
-   "this year" is the site's monthly reconstruction — so it is drawn as
-   one dot per month at the end-of-month weeks it is actually anchored to, and
-   never pretends to weekly resolution. (The old chart sampled the
+   are MEASURED (CDSS daily basin totals since 2005, weekly), and "this
+   year" is the sum of the reservoirs' CDSS month-end readings
+   (RES_MONTH_END), so it is drawn as one dot per month at the end-of-month
+   weeks it was read in, and never pretends to weekly resolution. A month
+   with a reservoir missing has no dot. (The old chart sampled the
    median at MID-month against a series anchored at month END — a
    built-in two-week phase error, now structurally impossible.)
    ===================================================================== */
 const MONTH_WK=[41,45,49,2,6,10,14,19,23,27,32,36];  // mid-month calendar week, Oct..Sep (snow sampling)
-const EOM_WK=[43,47,51,4,8,12,17,21,25,30,34,38];    // end-of-month calendar week, Oct..Sep (stoAt/PMH anchor)
+const EOM_WK=[43,47,51,4,8,12,17,21,25,30,34,38];    // end-of-month calendar week, Oct..Sep (month-end readings)
 const wyOf=w=>(w-39+52)%52;                    // calendar week index -> weeks since Oct 1
 const monShort=mi=>MONTHS[mi].split(' ')[0];
 /* pair monthly values with their water-year week positions */
@@ -608,7 +609,7 @@ function drawPanels(el,panels,ariaLabel,rowsAt){
       }
       svg.append('path').attr('d',ln(p.cur.pts)).attr('fill','none')
         .attr('stroke',p.cur.col).attr('stroke-width',2.4).attr('vector-effect','non-scaling-stroke');
-      /* dots at the anchor weeks make a monthly reconstruction LOOK monthly */
+      /* dots at the month-end weeks: one reading a month, drawn as one */
       if(p.cur.dots)svg.selectAll(null).data(p.cur.pts).enter().append('circle')
         .attr('cx',q=>X(q[0])).attr('cy',q=>Y(q[1])).attr('r',2.7).attr('fill',p.cur.col);
       const last=p.cur.pts[p.cur.pts.length-1];
@@ -638,6 +639,16 @@ function drawPanels(el,panels,ariaLabel,rowsAt){
   });
 }
 
+/* A basin's water year 2026 storage at month mi's end, as a share of
+   capacity: the sum of its reservoirs' CDSS month-end readings over their
+   capacity, only when every one of them has a reading; v is null otherwise,
+   with k of m reported. Nothing is filled in. */
+function monthEndShare(tel,tcap,mi){
+  let s=0,k=0;
+  if(typeof RES_MONTH_END!=='undefined')tel.forEach(r=>{
+    const e=RES_MONTH_END.res[r.id]&&RES_MONTH_END.res[r.id][mi]; if(e){s+=e.v;k++;}});
+  return {v:(k===tel.length&&k>0&&tcap>0)?s/tcap*100:null,k,m:tel.length};
+}
 /* Snowpack and storage for one basin — the relationship that matters, as
    two panels rather than the dual axis this used to be. */
 function snowStoreChart(el,basinId){
@@ -658,7 +669,7 @@ function snowStoreChart(el,basinId){
     const tel=RES.filter(r=>r.b===basinId&&!r.fc&&r.dwr
       &&typeof RES_NORMALS!=='undefined'&&RES_NORMALS[r.id]);
     if(tel.length){
-      sto=MONTHS.map((_,mi)=>tel.reduce((s,r)=>s+stoAt(r,mi),0)/tcap*100);
+      sto=MONTHS.map((_,mi)=>monthEndShare(tel,tcap,mi).v);
       const wy=i=>(i+39)%52;                 /* wy week -> calendar week */
       med=d3.range(52).map(i=>bb[1][wy(i)]/tcap*100);
       lo=d3.range(52).map(i=>bb[0][wy(i)]/tcap*100);
@@ -700,7 +711,8 @@ function snowStoreTable(basinId){
     const sc=snow?inch(snow.cur[mi]):'—', sn=snow?inch(snow.nrm[mi]):'—';
     let tc='—',tm='—';
     if(bb&&tcap&&tel.length){
-      tc=Math.round(tel.reduce((s,r)=>s+stoAt(r,mi),0)/tcap*100)+'%';
+      const sh=monthEndShare(tel,tcap,mi);
+      tc=sh.v!=null?Math.round(sh.v)+'%':'no reading ('+sh.k+' of '+sh.m+')';
       tm=Math.round(bb[1][EOM_WK[mi]]/tcap*100)+'%';
     }
     return [m,sc,sn,tc,tm];
@@ -709,7 +721,8 @@ function snowStoreTable(basinId){
     id:'tbl-snowstore-'+basinId,
     caption:'Snow is sampled mid-month (NRCS SNOTEL); storage at month end. '
       +'Storage median is the CDSS 2005–present weekly median for that week; '
-      +'2026 storage is the site’s monthly reconstruction.',
+      +'2026 storage is the sum of the reservoirs’ month-end readings (CDSS daily record); '
+      +'a month with a reservoir missing shows no reading.',
     head:['Month','Snow 2026','Snow normal','Storage 2026','Storage median'],
     rows
   });
