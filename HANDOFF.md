@@ -1,27 +1,40 @@
 # Handoff
 
-- **State, the story rework** — The one long front page is split into pages,
-  one kind of content each: Today (`index.html`), Water year 2026
-  (`water-year-2026.html`), The long view (`long-view.html`) and How it works
-  (`how-it-works.html`), plus Reports (`reports.html`) with the autumn 2026
-  check-in (`check-in-2026-autumn.html`). The design is
-  [docs/design.md](docs/design.md). It is live at water.myjimmycloud.com: `next`
-  was merged into main and deployed on 2026-11-26.
-- **State, check-ins** — A check-in is a frozen page with its figures typed
-  in from the day it was written; it loads no scripts. Due early January,
-  April and July; October's is the yearly report. How one is made, step by
-  step: [docs/design.md](docs/design.md), *Check-ins*. The next is early
-  January 2027 (how is the snow starting?); `reports.html` names that date.
-  The autumn 2026 check-in was written 23 November 2026 from `data/live.json`
-  generated 24 November 00:03 UTC and USBR's rows of 22 November.
+- **State, graphs and maps only** — The site holds graphs and maps with
+  their captions, and no story or report: Today (`index.html`), Graphs
+  (`graphs.html`), Map (`map.html`), 2026 by month (`water-year-2026.html`),
+  Data and About. The design is [docs/design.md](docs/design.md). On branch
+  `reckon/graphs-and-maps`, not merged and not live: the owner looks at the
+  preview first. `npm run smoke` is green on it.
+- **State, what moved** — The four charts (snowpack through the year,
+  snowpack by decade, Lake Powell every September, each basin's snow and
+  storage through water year 2026) are on Graphs, each with a caption and
+  its table. The ZIP's basin maps and step-down diagrams, which were on How
+  it works, open under the ZIP's reservoirs on Today. The month-by-month
+  player has `water-year-2026.html` to itself. `how-it-works.html`,
+  `long-view.html`, `reports.html` and `check-in-2026-autumn.html` only
+  forward (to Today, Graphs, Today, Today).
+- **State, what is gone** — Every bullet list of the 2026 report (snow,
+  streamflow, storage by basin, Lake Powell, method), the long view's
+  bullets, the How it works explainer (snow, reservoirs, basins,
+  megadrought), the ZIP trace's words (the provider's line, prior
+  appropriation, the note on the words, the tunnels list, what you can do),
+  Reports and the autumn 2026 check-in, and the report's 30 September basin
+  map (its Yampa & White figure was an estimate). The last commit with all
+  of it is a241fbf.
+- **State, unused now** — Left in `js/data.js` and `css/site.css`, used by
+  no page: `COLORADO_FACTS`, `SAVE_RESOURCES`, `providerLink`, `basinStats`,
+  the notes in `TUNNELS`, and the styles `.fact-grid`, `.callout`, `.tunlist`,
+  `.explore-block`, `.reveal`, `.checkin`. `TAPS[].desc` still shows in the
+  map's sheet.
 - **State, stale gages** — USGS's newest value for Rio Grande near Del Norte
   (08220000) is from 30 April 2003 and for South Platte at Kersey (06754000)
   from 23 May 2000; `fetch_live.py` took them as current. It now drops a USGS
   value over 14 days old, and CDSS fills both (RIODELCO, PLAKERCO). Their
   weekly medians in `js/normals.js` come from DWR's published daily record in
   CDSS (`surfacewatertsday`), 1 January 1991 to 3 November 2026, 35 or more
-  years in every week; `GAGE_NORMALS_SRC` names it, and the map sheet, the
-  report's Method and the Data page say so. Only these two arrays were
+  years in every week; `GAGE_NORMALS_SRC` names it, and the map sheet and the
+  Data page say so. Only these two arrays were
   replaced; the other gages were not rebuilt. `build_normals.py` does the same
   for any gage whose newest USGS value is over 14 days old. The percents did
   not move for late November: Del Norte's week median is 190 cfs either way
@@ -34,8 +47,9 @@
 - **State, agency flags** — `fetch_live.py` keeps each gage reading's flags
   in `data/live.json` (`gage_flags`, with the agency's words in
   `flag_words`). A reading flagged anything but `A` or `P` carries a note in
-  the agency's words, linked to its definition, on How it works (basin map,
-  step-down, its table) and the map page (sheet, list, hover); the readings
+  the agency's words, linked to its definition, on Today once a ZIP has
+  opened its basin maps (basin map, step-down, its table) and the map page
+  (sheet, list, hover); the readings
   line counts them. Method: [docs/design.md](docs/design.md), *Today means
   today*. Rio Grande near Del Norte (782 cfs on 26 November 2026) and the
   other three DWR-operated gages carry CDSS `flagA` `O`, which CDSS's station
@@ -47,9 +61,7 @@
   are right.
 - **Open, next rebuild** — On a full rebuild these two gages join
   `FLOWPCT_DERIVED`, the statewide monthly flow index, which they are not in
-  now (USGS had no 2026 days for them). Check `secFlow2026` in `js/story.js`
-  against the new index then. The autumn check-in is frozen and does not
-  change; it gives no percent for Del Norte or Kersey, so nothing in it is off.
+  now (USGS had no 2026 days for them). No page shows that index.
 - **State, snow and Lake Powell on Today** — `scripts/fetch_live.py` adds
   `snow` and `powell` blocks to `data/live.json` each day (method in
   [docs/design.md](docs/design.md), *Today means today*), and saves the NRCS
@@ -59,24 +71,22 @@
   number of sites as `SNOW_DECADES`. Rebuild it when the normals are rebuilt.
   On 22 November 2026: 42 of 43 sites, 1.9 in of water, 65% of the median
   (3.0 in); Lake Powell 6,510,899 acre-feet at 3,540.98 ft.
-- **State, the words** — Every story page is bullets, one claim to a bullet,
-  each with its source; `shortProse` in `scripts/smoke_dom.mjs` fails any
-  story paragraph over 30 words. The report's figures were checked against
-  `data/basin_history.csv` and `js/normals.js` on 2026-11-23 and are typed in
-  `secFlow2026`, `secStorage2026` and `secPowell2026` in `js/story.js`; the
-  long view's and the snow bullets are computed from `SNOW_DECADES` and
-  `POWELL_ANNUAL`. Claims with no published source were cut; the rest cite
-  Wikipedia or the agency.
+- **State, the words** — Captions only. Graphs has no bullet and no loose
+  paragraph, and Today no paragraph over 30 words; `scripts/smoke_dom.mjs`
+  fails either. A caption says what the chart shows, its source and its
+  dates. The snow-in chart's caption said its 2026 storage was "a monthly
+  reconstruction"; the chart draws the sum of month-end readings, and the
+  caption now says so.
 - **State, "today"** — "Today", "right now" and "live" appear only on a figure
   from the newest day's readings (`LIVE_META.day`, the newest `asOf` in
-  `data/live.json`). `readingOf(r)` in `js/data.js` gives Today and How it
-  works each reservoir's newest reading and that reading's date;
+  `data/live.json`). `readingOf(r)` in `js/data.js` gives Today each
+  reservoir's newest reading and that reading's date;
   `basinToday(bid)` sums the reservoirs that reported that day against their
   medians for that week. The map page (`map.html`) is today's page: each
   reservoir shows its DWR telemetry with its date (`recToday`) or "no
   reading", it names no month, and a `#m=` in its address is ignored.
-- **State, recorded readings only** — The map page, the report's
-  month-by-month player, the snow-in charts, a reservoir's hydrograph and the
+- **State, recorded readings only** — The map page, the month-by-month
+  player, the snow-in charts, a reservoir's hydrograph and the
   Data page show storage only from a recorded reading: DWR telemetry, a
   month-end reading of water year 2026 from the CDSS daily record
   (`js/res_months.js`, built by `scripts/build_res_months.py`), or a dated
@@ -105,7 +115,7 @@
   the owner adds a token with Cloudflare Pages Edit only to the repo secrets;
   then a `cloudflare/wrangler-action@v3` step pinned to
   `wranglerVersion: "4.42.0"` makes it daily.
-- **Decided** — The water year 2026 report loads no daily readings
+- **Decided** — Graphs and the month-by-month player load no daily readings
   (2026-11-23). Reason: with them loaded, the September month of the player and
   the snow-in charts showed November readings as September.
 - **Decided** — The snow-decade panel (`SNOW_DECADES`) stays on the year just
@@ -130,30 +140,17 @@
   Colorado–Big Thompson Project), Roberts as "Colorado's longest water
   tunnel" (Wikipedia: "one of the world's longest"). Sanchez's low levels are
   stated from its own weekly medians (5–11% of capacity).
-- **Decided, method** — The basin percents month by month (`PMH`: the
-  report's year-end map, its typed figures, the basin history CSV) are
-  derived from CDSS daily storage against weekly medians (`PMH_DERIVED`); the
-  Yampa & White's are a hand-anchored estimate (`PMH_FALLBACK`). The player
-  shows each reservoir's own month-end reading, not a basin percent.
-- **Decided, year-end "below normal" (2026-11-29)** — The report's year-end
-  basin view counts reservoirs below 95% of median from their 30 September
-  2026 month-end readings (`recMonth`), and says of how many. Not from
-  today's telemetry: the report loads no daily readings, and a November
-  reading is not a 30 September one.
-- **Open, typed report figures on a hand series** — No reservoir in the
-  Yampa & White reported in any month of water year 2026 (Steamboat Lake,
-  its one DWR station, has no CDSS storage in the year), so its monthly
-  series is the hand-typed `PMH_FALLBACK`. Resting on it: `secStorage2026`'s
-  "Yampa & White 78%, an estimate", and the Yampa figure on the report's
-  30 September basin map (`basinStats`, from `PMH`). No other basin had a
-  month with no reservoir reporting; the Gunnison's figures (69%, 23%, 83%)
-  rest on Blue Mesa alone, 1 of its 7 reservoirs. The figures were not
-  edited.
+- **Decided, method** — The basin percents month by month (`PMH`, in the
+  basin history CSV) are derived from CDSS daily storage against weekly
+  medians (`PMH_DERIVED`); the Yampa & White's are a hand-anchored estimate
+  (`PMH_FALLBACK`), since no reservoir there reported in any month of water
+  year 2026. No page draws `PMH` now: the player shows each reservoir's own
+  month-end reading, and its basin sheet sums those (`basinMonth`).
 - **Open, snow-in storage** — The South Platte's and the Yampa & White's
   storage panels say "no reading" every month: Gross Reservoir and Steamboat
   Lake are in each basin's `BASIN_TCAP` set and have no CDSS storage in
   water year 2026.
-- **Open, estimates on other pages** — Today and How it works still label a
+- **Open, estimates on other pages** — Today still labels a
   `c:'est'` value "estimate for 22 Jul 2026" through `readingOf`, and
   `data/reservoirs.csv` (`scripts/make_csvs.py`) still carries them with
   method `estimated`.
@@ -164,9 +161,9 @@
   should be kept. A fetch run long before the 12:15 UTC daily refresh catches
   a half-posted day (on 2026-11-26 at 07:17 UTC only 12 of 27 reservoirs had
   that day's reading), so deploy on the daily file or after mid-morning UTC.
-  Before any later rebuild of the normals, check the report's figures against
-  the new CSV: they are typed by hand. A fresh fetch takes more than ten
-  minutes and caches under `/tmp/cw_normals_cache`.
+  No figure on a page is typed by hand now, so a rebuild of the normals
+  needs no check of the words. A fresh fetch takes more than ten minutes and
+  caches under `/tmp/cw_normals_cache`.
 - **Decided, provider descriptions (2026-11-26)** — Each `desc` in `TAPS`
   (`js/data.js`) says only what its source says, at most 30 words. 28 cite
   Wikipedia through `wp(article,label)`. 8 cite the provider's own water
@@ -197,6 +194,13 @@
   *Water tunnel*) and it feeds Gross Reservoir (Gross Reservoir). "By 1 June,
   91% of SNOTEL sites were bare" was cut: it dates from the first build, and
   no NRCS document for it was found (nrcs.usda.gov did not answer).
-- **Over to you** — `README.md` still describes the single story page,
-  `timeline.html` and GitHub Pages hosting. GitHub Pages is still switched on
-  in the repo Settings and serves nothing; switching it off is optional.
+- **Decided, graphs and maps only (2026-11-29)** — The owner asked for the
+  reports and stories to go and the graphs and maps to stay, for now: the
+  stories were hard to follow and scattered across the site, and the reports
+  were not useful yet. AI's own calls in doing it: one Graphs page for the
+  four charts; the ZIP's basin maps on Today; the 30 September basin map
+  dropped with the report, because its Yampa & White figure is an estimate;
+  About kept as it is, less its line about Reports; old addresses forward.
+- **Over to you** — Look at the preview and say go; then the branch is
+  merged and main deployed. GitHub Pages is still switched on in the repo
+  Settings and serves nothing; switching it off is optional.

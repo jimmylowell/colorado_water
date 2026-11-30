@@ -7,41 +7,39 @@
 <link rel="icon" href="favicon.ico" sizes="32x32">
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
-<title>Colorado Water — water year 2026</title>
-<meta name="description" content="Water year 2026 in Colorado, 1 October 2025 to 30 September 2026: the snow that peaked early, the streamflow month by month, and where each river basin ended.">
+<title>Colorado Water — water year 2026, month by month</title>
+<meta name="description" content="Water year 2026 in Colorado, month by month: every reservoir’s month-end reading on the map, 1 October 2025 to 30 September 2026.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Archivo:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,400;0,9..144,600;1,9..144,400&family=Archivo:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet"></noscript>
 <link rel="stylesheet" href="css/site.css">
 </head>
-<body data-page="report">
+<body data-page="player">
 <div class="wrap">
 
   <nav class="nav" aria-label="Site">
     <a class="brand" href="index.html">Colorado Water</a>
     <a href="index.html">Today</a>
-    <a href="reports.html" aria-current="page">Reports</a>
-    <a href="long-view.html">Long view</a>
-    <a href="how-it-works.html">How it works</a>
+    <a href="graphs.html">Graphs</a>
     <a href="map.html">Map</a>
+    <a href="water-year-2026.html" aria-current="page">2026 by month</a>
     <a href="data.html">Data</a>
     <a href="about.html">About</a>
   </nav>
 
   <main id="story">
-    <article class="longread" id="report-body"></article>
-
     <section class="player" id="player" aria-label="Water year 2026, month by month">
-      <div class="longread"><section class="lr-sec">
-        <p class="lr-kicker">Month by month</p>
-        <h2 class="lr-h2">The year, month by month</h2>
-        <p class="lr-p">Press play, or drag the slider.</p>
-        <ul class="lr-list">
+      <div class="longread"><header class="lr-hero">
+        <p class="lr-eyebrow">Colorado water · water year 2026</p>
+        <h1 class="lr-title">Water year 2026, month by month</h1>
+        <p class="lr-servedby">1 October 2025 to 30 September 2026 · a finished year; this page is not updated</p>
+        <ul class="lr-list lr-cap">
+          <li>Press play, or drag the slider.</li>
           <li>Each month shows every reservoir’s month-end reading from the Colorado DWR CDSS daily storage record, with its date in the sheet.</li>
           <li>A reservoir with no reading that month is drawn empty and marked no reading.</li>
         </ul>
-      </section></div>
+      </header></div>
   <div class="controls">
     <div class="seg" role="group" aria-label="View">
       <button id="btn-map" aria-pressed="true">Geographic</button>
@@ -77,8 +75,6 @@
   </div>
 
     </section>
-
-    <article class="longread" id="report-after"></article>
   </main>
 
   <footer class="foot">
@@ -99,6 +95,5 @@
 <script defer src="js/history.js"></script>
 <script defer src="js/viz.js"></script>
 <script defer src="js/hydro.js"></script>
-<script defer src="js/story.js"></script>
 </body>
 </html>

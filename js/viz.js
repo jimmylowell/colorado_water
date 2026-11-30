@@ -44,7 +44,7 @@ const state={view:'map',basin:'all',mode:'blend',minCap:0,measOnly:false,mi:NOW,
   selected:null,selectedNode:null,live:{},playing:null,tap:null};
 /* Recorded readings only (docs/design.md). map.html has no slider and is
    today's page: each reservoir shows its DWR telemetry with its date, or no
-   reading. The report's player (water-year-2026.html, #tslider) shows each
+   reading. The month-by-month player (water-year-2026.html, #tslider) shows each
    month's recorded month-end reading, or no reading. Nothing is scaled. */
 const TODAY_MODE=!document.getElementById('tslider');
 function rec(r){return TODAY_MODE?recToday(r):recMonth(r,state.mi);}
@@ -865,8 +865,8 @@ function renderSheet(){
   if(!state.selected){
     s.innerHTML=`<div class="tag"><span>Data sheet</span><span>—</span></div>
       <div class="empty">Click a reservoir for its storage against its weekly median (DWR, from 2005), or a gage diamond for its flow. Pick a <b>basin</b> chip, or its dashed outline, for the basin.${
-        document.body.dataset.page==='report'?'':
-        `<br><br>Enter a ZIP code above the map to mark the reservoirs and tunnels behind that tap. Water year 2026 month by month: <a href="water-year-2026.html#player" style="color:#1A2730">the report</a>.`}</div>`;
+        document.body.dataset.page==='player'?'':
+        `<br><br>Enter a ZIP code above the map to mark the reservoirs and tunnels behind that tap. The same map at each month’s end: <a href="water-year-2026.html" style="color:#1A2730">water year 2026, month by month</a>.`}</div>`;
     return;
   }
   const r=RESBY[state.selected];
@@ -1052,7 +1052,7 @@ d3.select('#btn-meas').on('click',function(){
   draw();
 });
 
-/* timeline — present only on the water year 2026 report; guarded elsewhere */
+/* timeline — present only on the month-by-month player; guarded elsewhere */
 const slider=document.getElementById('tslider'), monthlbl=document.getElementById('monthlbl');
 function setMonth(mi){
   state.mi=mi;

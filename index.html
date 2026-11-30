@@ -8,11 +8,11 @@
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
 <title>Colorado Water — today</title>
-<meta name="description" content="How full Colorado’s reservoirs are today against the usual for the week, basin by basin, from the day’s readings. Enter your ZIP for your own reservoirs.">
+<meta name="description" content="How full Colorado’s reservoirs are today against the usual for the week, basin by basin, from the day’s readings. Enter your ZIP for your own reservoirs and the basins they sit in.">
 <script>
 /* Legacy/shared map deep-links (#r=, #n=, #view=, #basin=, #m=) belong to the
    map, which now lives at map.html. Forward them before anything renders.
-   A pure ZIP hash (#zip=… or #80302) stays and opens the story on that place. */
+   A pure ZIP hash (#zip=… or #80302) stays and opens that place’s water. */
 (function(){var h=location.hash.replace(/^#/,'');if(/(^|&)(r|n|view|basin|m)=/.test(h))location.replace('map.html'+location.hash);})();
 </script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -27,10 +27,9 @@
   <nav class="nav" aria-label="Site">
     <a class="brand" href="index.html">Colorado Water</a>
     <a href="index.html" aria-current="page">Today</a>
-    <a href="reports.html">Reports</a>
-    <a href="long-view.html">Long view</a>
-    <a href="how-it-works.html">How it works</a>
+    <a href="graphs.html">Graphs</a>
     <a href="map.html">Map</a>
+    <a href="water-year-2026.html">2026 by month</a>
     <a href="data.html">Data</a>
     <a href="about.html">About</a>
   </nav>
@@ -42,7 +41,7 @@
     <section class="zip-gate" id="zip-gate" aria-label="Find your water">
       <p class="zg-kicker">Your water</p>
       <h2 class="zg-h2">Which reservoirs fill <em>your</em> tap?</h2>
-      <p class="zg-sub">Enter a ZIP code to see your provider’s reservoirs and their newest readings.</p>
+      <p class="zg-sub">Enter a ZIP code to see your provider’s reservoirs with their newest readings, and maps of the basins they sit in.</p>
       <div class="zip-entry">
         <input id="zip" inputmode="numeric" pattern="[0-9]*" maxlength="5" placeholder="ZIP code" aria-label="ZIP code" autocomplete="postal-code">
         <button id="zipgo">Show me</button>
@@ -54,12 +53,10 @@
 
     <article class="longread" id="local-body" hidden></article>
 
-    <nav class="pagelinks" aria-label="More of the story">
-      <a href="check-in-2026-autumn.html"><b>Autumn 2026 check-in →</b><span>Written 23 November 2026: the rain helped the south, not the West Slope</span></a>
-      <a href="water-year-2026.html"><b>Water year 2026: the report →</b><span>The finished year, 1 October 2025 to 30 September 2026</span></a>
-      <a href="long-view.html"><b>The long view →</b><span>Lake Powell every September since 1963, and the snowpack by decade</span></a>
-      <a href="how-it-works.html"><b>How your water gets to you →</b><span>Snow, reservoirs, the seven basins, the tunnels, your tap</span></a>
+    <nav class="pagelinks" aria-label="More graphs and maps">
+      <a href="graphs.html"><b>Graphs →</b><span>Snowpack through the year and by decade, Lake Powell every September since 1963, each basin through water year 2026</span></a>
       <a href="map.html"><b>The detailed map →</b><span>Every reservoir, gage and tunnel at once, best on a large screen</span></a>
+      <a href="water-year-2026.html"><b>Water year 2026, month by month →</b><span>The same map at each month’s end, 1 October 2025 to 30 September 2026</span></a>
     </nav>
   </main>
 

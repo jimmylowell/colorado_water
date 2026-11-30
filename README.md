@@ -7,38 +7,31 @@ area), rivers as source-colored ribbons, and the
 transmountain tunnels that move West Slope water to the Front Range as dashed
 crossings of the Continental Divide.
 
-The front door (`index.html`) is one scrolling **story in three acts**, widening
-then narrowing:
-
-1. **Colorado** — snowpack, the water year that begins Oct 1, what a reservoir
-   is for, the seven basins shaded by how each stands against its own
-   normal, and the long view (Lake Powell, aridification). No ZIP required.
-2. *— the ZIP/city gate sits here, once the reader knows what they're looking
-   at and has a reason to want their own —*
-3. **Your basin** — basin stats and a basin-focused map: its real boundary,
-   rivers, reservoirs as glasses, and live gage flows (`js/basinmap.js`).
-4. **Your tap** — the utility, its reservoirs, current restrictions, and what
-   you can do.
-
-The dense statewide reservoir-by-reservoir map is deliberately *not* used in
-the story — it is offered once, at the very end, as a detail view for large
-screens. Provider/basin data is `TAPS` (+ `hb` home basin) and `BASININFO` in
-`js/data.js`. A shareable `/#80302` opens the story on that ZIP.
+The site is graphs and maps, with captions and no story
+([docs/design.md](docs/design.md)). Provider and basin data is `TAPS` (+ `hb`
+home basin) and `BASININFO` in `js/data.js`. A shareable `/#80302` opens that
+ZIP's reservoirs and basin maps on Today.
 
 Navigable map state lives in the URL hash (`#r=<reservoir>`, `#n=<gage/node>`,
 `#zip=<zip>`, `#view=flow`, `#basin=<id>`), so the browser Back button walks
-selections and every view is a shareable link. Legacy/map deep-links opened on
-the root auto-redirect from the story to `map.html`.
+selections and every view is a shareable link. Map deep-links opened on the
+root forward to `map.html`.
 
 **Pages**
 
-- `index.html` — the story front door (Colorado → your basin → your tap)
-- `map.html` — the detailed statewide map and flow-and-mixing diagram; linked
-  from the end of the story rather than the site nav, since it is dense and
-  wants a large screen
-- `timeline.html` — scrub/play water year 2026 and watch the drawdown
+- `index.html` — Today: the seven basins from the day's readings, snow so
+  far, Lake Powell, Blue Mesa, and by ZIP your reservoirs with their basin
+  maps and step-down diagrams (`js/basinmap.js`)
+- `graphs.html` — the snowpack through the year and by decade, Lake Powell
+  every September since 1963, each basin's snow and storage through water
+  year 2026 (`js/history.js`)
+- `map.html` — the detailed statewide map and flow-and-mixing diagram
+- `water-year-2026.html` — the same map at each month's end of water year
+  2026, with play and a slider
 - `data.html` — the full dataset as downloadable CSVs, with sources
-- `about.html` — the story and the methods
+- `about.html` — how to read the glasses, and the methods
+- `how-it-works.html`, `long-view.html`, `reports.html`,
+  `check-in-2026-autumn.html`, `timeline.html` — old addresses that forward
 
 ## How data flows
 

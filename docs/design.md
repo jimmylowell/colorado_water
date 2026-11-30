@@ -1,28 +1,29 @@
 # Design
 
-Colorado water is five pages plus the map, the data page and About. Each page
-holds one kind of content and changes at its own pace, so a reader can tell a
-finished story from the day's readings.
+Colorado water is graphs and maps: four pages of them, plus the data page and
+About. Each page holds one kind of content and changes at its own pace. There
+is no story and no report: the only words are a chart's or a map's caption
+(what it shows, its source, its date) and the lines that say how many
+stations reported.
 
 ## The pages
 
 | Page | File | What is on it | Changes |
 |---|---|---|---|
-| **Today** | `index.html` | The date of the newest readings and the water-year day. The seven basins from that day's readings only, as a map and a list. This winter's snow so far against the median for the date. Lake Powell on its newest day. Blue Mesa. The ZIP box, which opens your provider's reservoirs with their newest readings. Links to the other pages. | daily |
-| **Water year 2026** | `water-year-2026.html` | The finished year, 1 October 2025 to 30 September 2026: the year in brief, the snow season chart with 2026 on it, where each basin ended on 30 September, the month-by-month player, snow in and water out for each basin. It loads no daily readings. | never |
-| **Reports** | `reports.html` | The check-ins and the yearly reports, newest first, the date of the next one, and the yearly rhythm. Each check-in is its own frozen page, `check-in-<year>-<season>.html` (`check-in-2026-autumn.html`). | four times a year |
-| **The long view** | `long-view.html` | The record, year by year: Lake Powell every September since 1963 (chart and table), the snowpack by decade since the 1980s (chart and table). Each October the closed year is added as one more value. | once a year |
-| **How it works** | `how-it-works.html` | Snow, reservoirs, the seven basins, the megadrought. The ZIP trace: your basin, its maps and step-down diagrams, the tunnels, your tap, what you can do. | rarely |
-| Map, Data, About | `map.html`, `data.html`, `about.html` | The detailed map, the CSV downloads and sources, the project and its methods. | as needed |
+| **Today** | `index.html` | The date of the newest readings and the water-year day. The seven basins from that day's readings only, as a map and a list. This winter's snow so far against the median for the date. Lake Powell on its newest day. Blue Mesa. The ZIP box, which opens your provider's reservoirs with their newest readings, a map of each basin they sit in and each basin's step-down diagram. | daily |
+| **Graphs** | `graphs.html` | Four charts, each with its caption and its table: the snowpack through the year (the 1980s and 2020s medians and water year 2026), the snowpack by decade since the 1980s, Lake Powell every September since 1963, and each basin's snow and storage through water year 2026. It loads no daily readings. Each October the closed year is added. | once a year |
+| **Map** | `map.html` | The detailed map: every reservoir, gage and tunnel from the newest readings, and the flow-and-mixing view. | daily |
+| **2026 by month** | `water-year-2026.html` | The same map at each month's end of water year 2026, 1 October 2025 to 30 September 2026, with play and a slider. It loads no daily readings. | never |
+| Data, About | `data.html`, `about.html` | The CSV downloads and sources; the project, how to read the glasses, and its methods. | as needed |
 
-Nav on every page: Today, Reports, Long view, How it works, Map, Data, About.
-The yearly report and the check-ins mark Reports as the current page. Today
-links to the newest check-in and to the water year 2026 report.
+Nav on every page: Today, Graphs, Map, 2026 by month, Data, About.
 
-`timeline.html` forwards to `water-year-2026.html#player` (keeping a `#m=`
-month). `index.html#80302` and `index.html#zip=80302` open that ZIP on Today;
-map deep links (`#r=`, `#n=`, `#view=`, `#basin=`, `#m=`) on `index.html`
-forward to the map.
+Addresses of pages that no longer exist forward: `how-it-works.html` to Today
+(keeping a ZIP), `long-view.html` to Graphs, `reports.html` and
+`check-in-2026-autumn.html` to Today, `timeline.html` to
+`water-year-2026.html#player` (keeping a `#m=` month). `index.html#80302` and
+`index.html#zip=80302` open that ZIP on Today; map deep links (`#r=`, `#n=`,
+`#view=`, `#basin=`, `#m=`) on `index.html` forward to the map.
 
 ## Today means today
 
@@ -34,12 +35,11 @@ forward to the map.
   (`basinToday` in `js/data.js`). It says how many of the basin's reservoirs
   reported. A basin with none says so and is drawn blank; nothing is
   estimated in its place.
-- On Today and How it works, a reservoir with no reading that day shows its
-  last one with that reading's date (`readingOf`, `readingWhen`): a DWR
-  reading up to 14 days old, a published reading from the July snapshot, or
-  the snapshot's estimate, labelled as one. The map, the report's
-  month-by-month player and the Data page show recorded readings only (next
-  section).
+- On Today, a reservoir with no reading that day shows its last one with
+  that reading's date (`readingOf`, `readingWhen`): a DWR reading up to 14
+  days old, a published reading from the July snapshot, or the snapshot's
+  estimate, labelled as one. The map, the month-by-month player and the Data
+  page show recorded readings only (next section).
 - Snow so far is the fixed 43-site SNOTEL panel of the snowpack-by-decade
   chart (`data/snow_panel.json`, built by `scripts/build_snow_panel.py` with
   that chart's rule). The day is the newest on which at least 85% of the
@@ -83,20 +83,22 @@ forward to the map.
   provisional and subject to revision. The page decides nothing about a
   flagged reading: it is shown, counted and compared to its median as it is.
 - The note shows wherever that gage's reading or its percent of normal shows:
-  on How it works, the basin map's label and tooltip and a line under the
-  map, the step-down's label and a line under it, and its table's *Latest*
-  column; on the map page, the gage sheet, the gage list and the gage's hover
-  title. Today and the Data page show no gage readings, and no figure on Today
-  sums them; the readings line on the map and Data pages counts gages and
+  on Today, once a ZIP has opened its basin maps, the basin map's label and
+  tooltip and a line under the map, the step-down's label and a line under
+  it, and its table's *Latest* column; on the map page, the gage sheet, the
+  gage list and the gage's hover title. Today with no ZIP and the Data page
+  show no gage readings, and no figure on Today sums them; the readings line
+  on the map and Data pages counts gages and
   gives the number flagged beside it. The note is 12 px or larger; the short
   form "DWR flag O" inside a drawing has the full words in the line below it.
 - If the daily file does not load, Today says so and shows no basin figures.
-- Every other figure carries its own date. The report page loads no daily
-  readings, so nothing on it can move into the new year.
+- Every other figure carries its own date. Graphs and the month-by-month
+  player load no daily readings, so nothing on them can move into the new
+  year.
 
 ## Recorded readings only
 
-The map page, the report's month-by-month player, the snow-in charts, a
+The map page, the month-by-month player, the snow-in charts, a
 reservoir's month-by-month line and the Data page show a reservoir's storage
 only from a recorded reading. Nothing is scaled from another month, another
 reservoir or a basin's ratio.
@@ -121,7 +123,7 @@ reservoir or a basin's ratio.
 - Where there is no reading, the page says "no reading" and draws the glass
   empty with the dashed outline.
 - The map page is today's page: it shows `recToday` (telemetry, with its
-  date) and names no month. The report's player shows, for each month,
+  date) and names no month. The month-by-month player shows, for each month,
   `recMonth`: the month-end reading, else the published reading dated in
   that month.
 - A basin in a month is storage summed over its supply reservoirs with a
@@ -137,15 +139,16 @@ reservoir or a basin's ratio.
 
 ## The words
 
-Mostly bullets, so a water professional can check each claim. The smoke test
-fails any story paragraph over 30 words (the provider descriptions aside):
+Captions, so a water professional can check each figure against its source.
+The smoke test fails a bullet or a loose paragraph on Graphs, and any
+paragraph over 30 words on Today:
 
-- One claim to a bullet: the figure, what it is measured against, its date,
-  its source.
-- At most one plain sentence opens a section. No scene-setting, no metaphor.
-- An estimate says so in the bullet. A missing reading says "no reading".
-- The method is its own short list at the foot, with the file the figures come
-  from.
+- A chart or map has one caption: what it shows, what it is measured
+  against, its dates, its source.
+- A figure on Today has its date, its source and how many stations reported.
+- An estimate says so. A missing reading says "no reading".
+- No story, no report, no explainer: nothing is said about what a figure
+  means.
 
 Every claim cites a published source (Wikipedia first, the agency where the
 number is theirs) or is cut.
@@ -156,46 +159,6 @@ does it cite the provider's own water page, or its plan on file with the
 state, through `own()`, which names the provider:
 `(City of Craig: Water Quality)`. Its `res` and `tun` lists hold only what
 that source, or Wikipedia, ties to the provider.
-
-## Check-ins
-
-One phone screen: a few bullets and three to five figures, each from a named
-file with its date. Frozen once published; the head says the day it was
-written and that it is not updated.
-
-| When | What it answers |
-|---|---|
-| Early January | How is the snow starting? |
-| Early April | How much snow is there to melt? |
-| Early July | What did the melt put in the reservoirs? |
-| October | The year closes: this one is the yearly report. |
-
-AI drafts each one from the site's data files; the owner reads it and says go
-before it is public.
-
-How one is made:
-
-1. Run `scripts/fetch_live.py` on the day, so `data/live.json` is that day's.
-   Read Lake Powell again from USBR's daily
-   [storage](https://www.usbr.gov/uc/water/hydrodata/reservoir_data/919/csv/17.csv)
-   and [elevation](https://www.usbr.gov/uc/water/hydrodata/reservoir_data/919/csv/49.csv)
-   files.
-2. Work the figures out with the site's own functions (`basinToday`,
-   `readingOf`, the weekly medians in `js/normals.js`, `LIVE_META.snow` and
-   `LIVE_META.powell`), by loading Today in jsdom with the day's file. Check
-   each gage's reading time in `data/raw/usgs_iv.json`: a value older than
-   the day is not used.
-3. Copy the last check-in's page to `check-in-<year>-<season>.html`. Type the
-   figures in: it loads no scripts, so nothing on it moves. The head says
-   "Written <day> · this page is not updated"; each section's kicker names its
-   source and date; the method list at the foot names the files and the time
-   `data/live.json` was generated.
-4. Put it first in `reports.html`'s list, change the next check-in's date
-   there, and point Today's first page link at it.
-5. Add its smoke test beside the autumn 2026 one in `scripts/smoke_dom.mjs`.
-
-The October report is a new `water-year-<year>.html` built like
-`water-year-2026.html`, and the long view gains the closed year.
 
 ## Data sources
 
@@ -215,14 +178,12 @@ The October report is a new `water-year-<year>.html` built like
 
 ## Roadmap
 
-1. The pages above, made from what exists. (done)
-2. The words as bullets, every claim sourced. (done; the provider
-   descriptions remain)
-3. Today's own data: snow so far against the median for the date, and Lake
+1. Graphs and maps only, made from what exists. (done)
+2. Today's own data: snow so far against the median for the date, and Lake
    Powell daily with its change since 30 September and the same day a year
    earlier. (done; publishing the readings daily needs a Cloudflare Pages
    token in the repo secrets)
-4. Reports and the autumn 2026 check-in. (done; then the reworked site goes
-   live)
-5. Later, on the long view: one value per year for snow (the peak, 1981 on)
-   and for storage (30 September, 2005 on), worked out from the same records.
+3. Later, on Graphs: one value per year for snow (the peak, 1981 on) and for
+   storage (30 September, 2005 on), worked out from the same records.
+4. Each October: the closed year joins Graphs, and a new
+   `water-year-<year>.html` player is built like `water-year-2026.html`.

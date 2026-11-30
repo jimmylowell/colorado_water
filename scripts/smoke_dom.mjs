@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /* Full-page smoke test — loads each page in jsdom with its real scripts and
-   asserts what it renders is sane. Each story page is loaded twice where it
-   reads the daily file: once offline (fetch fails, so nothing may be called
+   asserts what it renders is sane. Today is loaded twice, since it reads the
+   daily file: once offline (fetch fails, so nothing may be called
    today's) and once with data/live.json served, plus a copy of it in which
    half the reservoirs last reported days earlier.
    Run: node scripts/smoke_dom.mjs   (needs `npm install` once, dev-only) */
@@ -74,15 +74,15 @@ const noErrors=(p,what)=>ok(p.errors.length===0,(what||'no script errors')
   +(p.errors.length?'\n    '+p.errors.join('\n    '):''));
 const navOk=(doc,cur)=>{
   const links=[...doc.querySelectorAll('nav.nav a:not(.brand)')].map(a=>a.textContent.trim());
-  ok(links.join('|')==='Today|Reports|Long view|How it works|Map|Data|About','nav is Today, Reports, Long view, How it works, Map, Data, About');
+  ok(links.join('|')==='Today|Graphs|Map|2026 by month|Data|About','nav is Today, Graphs, Map, 2026 by month, Data, About');
   const c=doc.querySelector('nav.nav a[aria-current="page"]');
   ok(cur?c&&c.getAttribute('href')===cur:!c,'nav marks the current page'+(cur?' ('+cur+')':' (none)'));
   ok(!!doc.querySelector('link[rel="icon"][href="favicon.ico"]'),'favicon linked');
 };
 /* "today", "right now", "live" only where the newest day's readings are */
 const TODAYWORD=/\b(today|right now|live)\b/i;
-/* the words are bullets: a paragraph of the story opens a section in one
-   short sentence at most (chart captions and tunnel lines aside) */
+/* the words are captions: a paragraph outside a chart's caption is one short
+   sentence at most */
 const PROSE_MAX=30;
 function shortProse(root,what){
   const long=[...root.querySelectorAll('p.lr-p, p.co-p, p.bx-blurb')]
@@ -150,7 +150,38 @@ console.log('Today, with the daily readings of '+LIVE_DAY);
   const rows=[...local.querySelectorAll('.rrow')];
   const bad=rows.filter(r=>/today/.test(r.textContent)&&!/rr-live/.test(r.innerHTML));
   ok(bad.length===0,'only rows with a reading that day say today');
-  ok(!!local.querySelector('a[href="how-it-works.html#80302"]'),'links on to the full trace');
+  ok(!local.querySelector('a[href*="how-it-works"]'),'no link to the removed How it works page');
+  /* the maps behind the ZIP: your basins and how the water steps down */
+  ok(local.querySelectorAll('svg.basinmap-detail').length>=1,'ZIP: basin map rendered');
+  ok(local.querySelectorAll('svg.basinflow').length>=1,'ZIP: step-down diagram rendered');
+  ok(local.querySelectorAll('.lr-table').length>=3,
+    `ZIP: table views under the maps (${local.querySelectorAll('.lr-table').length})`);
+  ok(!/right now/i.test(local.textContent),'ZIP: no "right now"');
+  const mark=local.querySelector('.bm-res[data-tip]');
+  if(mark){
+    mark.dispatchEvent(new p.window.FocusEvent('focusin',{bubbles:true}));
+    const box=mark.closest('.cw-hover');
+    const mtip=box&&box.querySelector('.cw-tip');
+    ok(mtip&&mtip.style.display!=='none'&&mtip.innerHTML.length>0,
+      'focusing a reservoir glass populates the tooltip');
+  }else ok(false,'a focusable reservoir glass with data-tip exists');
+  /* no story: the page holds figures, maps and their captions */
+  const main=p.document.querySelector('main');
+  ok(!main.querySelector('.fact-grid, .callout, .tunlist, .explore-block, .reveal, .tap-desc'),'Today holds no story blocks');
+  /* every provider description (shown in the map's sheet): short, and each
+     sentence cites Wikipedia or, where Wikipedia says nothing, its own page */
+  const taps=p.window.eval('TAPS');
+  const words=h=>h.replace(/<[^>]+>/g,'').trim().split(/\s+/).filter(Boolean).length;
+  const longTap=taps.filter(t=>t.desc&&words(t.desc)>PROSE_MAX).map(t=>t.id);
+  ok(longTap.length===0,`provider descriptions at most ${PROSE_MAX} words`+(longTap.length?': '+longTap.join(', '):''));
+  const cites=s=>/\(Wikipedia: <a [^>]*href="https:\/\/en\.wikipedia\.org\/wiki\//.test(s)
+    ||/\([A-Z][^():<]+: <a class="wikilink srclink" href="https:\/\/[^"]+"/.test(s);
+  const uncited=taps.filter(t=>t.desc&&t.desc.split(/\.(?:\s|$)/).filter(s=>s.trim()).some(s=>!cites(s))).map(t=>t.id);
+  ok(uncited.length===0,'every provider sentence cites Wikipedia or its own named page'+(uncited.length?': '+uncited.join(', '):''));
+  const ownWp=taps.filter(t=>/srclink/.test(t.desc||'')&&/en\.wikipedia\.org/.test(t.desc)).map(t=>t.id);
+  ok(ownWp.length===0,'a provider page is cited only where Wikipedia is not'+(ownWp.length?': '+ownWp.join(', '):''));
+  const empty=taps.filter(t=>!t.desc).map(t=>t.id);
+  ok(empty.length===0,'every provider has a sourced line'+(empty.length?': '+empty.join(', '):''));
   shortProse(p.document.querySelector('main'),'Today');
   noErrors(p,'still no script errors');
 }
@@ -251,102 +282,49 @@ for(const h of ['#80302','#zip=80302']){
 }
 {
   const t=fs.readFileSync(path.join(ROOT,'timeline.html'),'utf8');
-  ok(/water-year-2026\.html#player/.test(t),'timeline.html leads to the report’s player');
+  ok(/water-year-2026\.html#player/.test(t),'timeline.html leads to the month-by-month player');
+  /* the story and report pages are gone; their addresses forward */
+  const GONE={'how-it-works.html':'index.html','long-view.html':'graphs.html',
+    'reports.html':'index.html','check-in-2026-autumn.html':'index.html'};
+  for(const [f,to] of Object.entries(GONE)){
+    const h=fs.readFileSync(path.join(ROOT,f),'utf8');
+    ok(new RegExp(`http-equiv="refresh" content="0; url=${to.replace('.','\\.')}"`).test(h)
+      &&h.includes(`location.replace('${to}'`)&&!/<nav|<script[^>]+src=/.test(h),`${f} only forwards to ${to}`);
+  }
+  const how=fs.readFileSync(path.join(ROOT,'how-it-works.html'),'utf8');
+  ok(/\\d\{5\}/.test(how)&&/location\.hash/.test(how),'how-it-works.html carries a ZIP on to Today');
+  /* and nothing still links to them */
+  const srcs=[...fs.readdirSync(ROOT).filter(f=>f.endsWith('.html')&&!(f in GONE)),
+    ...fs.readdirSync(path.join(ROOT,'js')).filter(f=>f.endsWith('.js')).map(f=>'js/'+f)];
+  const still=srcs.filter(f=>/(how-it-works|long-view|reports|check-in-[\w-]+)\.html/.test(fs.readFileSync(path.join(ROOT,f),'utf8')));
+  ok(still.length===0,'no page or script links to a removed page'+(still.length?' ('+still.join(', ')+')':''));
 }
 
-/* ---------------- How it works ---------------- */
-console.log('How it works (with readings), ZIP 80302');
+/* ---------------- Graphs ---------------- */
+console.log('Graphs');
 {
-  const p=await load('how-it-works.html',{live:LIVE});
+  const p=await load('graphs.html');
   noErrors(p);
-  navOk(p.document,'how-it-works.html');
-  const el=p.document.getElementById('how-body');
-  noNaN(el,'How it works');
-  ['lr-snow','lr-reservoirs','lr-basins','lr-longview'].forEach(id=>ok(!!el.querySelector('#'+id),'section '+id));
-  {const t=el.textContent.replace(/today, from the day’s readings/,''), m=t.match(TODAYWORD);
-   ok(!m,'explainer claims nothing as today’s'+(m?` ("…${t.slice(Math.max(0,m.index-50),m.index+20)}…")`:''));}
-  const local=await zip(p,'80302');
-  ok(local&&!local.hidden&&local.children.length>0,'trace rendered');
-  noNaN(local,'trace');
-  ok(local.querySelectorAll('svg.basinmap-detail').length>=1,'basin map rendered');
-  ok(local.querySelectorAll('svg.basinflow').length>=1,'step-down diagram rendered');
-  ok(local.querySelectorAll('.rrow').length>=1,'reservoir rows rendered');
-  ok(local.querySelectorAll('.lr-table').length>=3,
-    `table views in the trace (${local.querySelectorAll('.lr-table').length})`);
-  ok(!local.querySelector('[data-cw="snowStore"]'),'the 2026 snow-in chart is not in the trace');
-  ok(!/right now/i.test(local.textContent),'no "right now" in the trace');
-  shortProse(p.document.querySelector('main'),'How it works');
-  /* every provider description: short, and each sentence cites Wikipedia */
-  const taps=p.window.eval('TAPS');
-  const words=h=>h.replace(/<[^>]+>/g,'').trim().split(/\s+/).filter(Boolean).length;
-  const longTap=taps.filter(t=>t.desc&&words(t.desc)>PROSE_MAX).map(t=>t.id);
-  ok(longTap.length===0,`provider descriptions at most ${PROSE_MAX} words`+(longTap.length?': '+longTap.join(', '):''));
-  /* Wikipedia, or (design.md) where it says nothing, the provider's own page, named */
-  const cites=s=>/\(Wikipedia: <a [^>]*href="https:\/\/en\.wikipedia\.org\/wiki\//.test(s)
-    ||/\([A-Z][^():<]+: <a class="wikilink srclink" href="https:\/\/[^"]+"/.test(s);
-  const uncited=taps.filter(t=>t.desc&&t.desc.split(/\.(?:\s|$)/).filter(s=>s.trim()).some(s=>!cites(s))).map(t=>t.id);
-  ok(uncited.length===0,'every provider sentence cites Wikipedia or its own named page'+(uncited.length?': '+uncited.join(', '):''));
-  const ownWp=taps.filter(t=>/srclink/.test(t.desc||'')&&/en\.wikipedia\.org/.test(t.desc)).map(t=>t.id);
-  ok(ownWp.length===0,'a provider page is cited only where Wikipedia is not'+(ownWp.length?': '+ownWp.join(', '):''));
-  const empty=taps.filter(t=>!t.desc).map(t=>t.id);
-  ok(empty.length===0,'every provider has a sourced line'+(empty.length?': '+empty.join(', '):''));
-  ok(!/NRCS \/ NOAA/.test(el.textContent),'the unsourced snowpack share is gone');
-  ok(!!el.querySelector('a[href*="Southwestern_North_American_megadrought"]'),'megadrought links to its article');
-  const mark=local.querySelector('.bm-res[data-tip]');
-  if(mark){
-    mark.dispatchEvent(new p.window.FocusEvent('focusin',{bubbles:true}));
-    const box=mark.closest('.cw-hover');
-    const mtip=box&&box.querySelector('.cw-tip');
-    ok(mtip&&mtip.style.display!=='none'&&mtip.innerHTML.length>0,
-      'focusing a reservoir glass populates the tooltip');
-  }else ok(false,'a focusable reservoir glass with data-tip exists');
-  noErrors(p,'still no script errors');
-}
-
-/* ---------------- Water year 2026 ---------------- */
-console.log('Water year 2026 report');
-{
-  const p=await load('water-year-2026.html');
-  noErrors(p);
-  navOk(p.document,'reports.html');
-  const el=p.document.getElementById('report-body');
-  noNaN(el,'report');
-  ok(/30 September 2026/.test(el.textContent),'basin map labelled 30 September 2026');
-  ok(el.querySelectorAll('.sbasin').length===7,'year-end map has 7 basins');
-  ok(!!el.querySelector('[data-cw="snowState"] svg.histchart'),'snow season chart drawn');
+  navOk(p.document,'graphs.html');
+  const el=p.document.getElementById('graphs-body');
+  noNaN(el,'graphs');
+  ok(!!el.querySelector('#lr-snow [data-cw="snowState"] svg.histchart'),'snow season chart drawn');
   ok(!el.querySelector('.wc-now'),'no "today" marker on the closed year');
-  ok(!TODAYWORD.test(el.textContent.replace(/<a [^>]*>Today<\/a>/,'').replace(/\bToday\b shows/,'')),'report calls nothing today’s');
-  ok(!!p.document.getElementById('tslider')&&!!p.document.querySelector('#viz *'),'month-by-month player drawn');
-  const after=p.document.getElementById('report-after');
-  noNaN(after,'snow in, water out');
-  ok(!!after.querySelector('[data-cw="snowStore"] svg'),'snow in, water out drawn');
-  const btn=after.querySelectorAll('#snowin-pick button');
+  ok(!!el.querySelector('#lr-snowdecades [data-cw="snowBars"] svg'),'snow by decade chart drawn');
+  ok(!!el.querySelector('#tbl-decades'),'snow by decade table');
+  ok(!!el.querySelector('#lr-powell [data-cw="powell"] svg.histchart'),'Lake Powell chart drawn');
+  ok(!!el.querySelector('#tbl-powell'),'Lake Powell table');
+  ok(!!el.querySelector('#lr-snowin [data-cw="snowStore"] svg'),'snow in, water out drawn');
+  const btn=el.querySelectorAll('#snowin-pick button');
   ok(btn.length>=5,`basin picker (${btn.length})`);
   btn[btn.length-1].dispatchEvent(new p.window.MouseEvent('click',{bubbles:true}));
   await wait(50);
-  ok(!!after.querySelector('[data-cw="snowStore"] svg'),'picking a basin redraws');
-  ok(/Gunnison 23% \(83% in March\)/.test(el.textContent),'30 September storage given as bullets');
-  ok(/June 27%, the low/.test(el.textContent),'streamflow given as bullets');
-  ok(/5\.16M acre-feet, the lowest end of a water year since 1964/.test(after.textContent),'Lake Powell against the record');
-  ok(!!after.querySelector('#lr-method li'),'method listed at the foot');
-  shortProse(p.document.querySelector('main'),'report');
-  noErrors(p,'still no script errors');
-}
-
-/* ---------------- The long view ---------------- */
-console.log('The long view');
-{
-  const p=await load('long-view.html');
-  noErrors(p);
-  navOk(p.document,'long-view.html');
-  const el=p.document.getElementById('longview-body');
-  noNaN(el,'long view');
-  ok(!!el.querySelector('[data-cw="powell"] svg.histchart'),'Lake Powell chart drawn');
-  ok(!!el.querySelector('#tbl-powell'),'Lake Powell table');
-  ok(!!el.querySelector('[data-cw="snowBars"] svg'),'snow by decade chart drawn');
-  ok(!!el.querySelector('#tbl-decades'),'snow by decade table');
-  ok(/the lowest since 1964/.test(el.textContent),'Lake Powell 2026 against the record');
-  shortProse(el,'long view');
+  ok(!!el.querySelector('[data-cw="snowStore"] svg'),'picking a basin redraws');
+  ok(!/reconstruction|scaled by/.test(el.textContent),'the snow-in caption claims no reconstruction');
+  ok(!TODAYWORD.test(el.textContent),'graphs call nothing today’s');
+  /* graphs and their captions only: no story bullets, no loose paragraphs */
+  ok(el.querySelectorAll('ul.lr-list, p.lr-p').length===0,'graphs: no bullets or paragraphs, only charts, captions and tables');
+  ok([...el.querySelectorAll('section.lr-sec')].every(x=>x.querySelector('.lr-chart .lr-chart-cap')),'every graph has its caption');
   console.log('interaction layer');
   const kbCharts=[...el.querySelectorAll('svg.histchart[tabindex]')];
   ok(kbCharts.length>=1,`crosshair-enabled charts present (${kbCharts.length})`);
@@ -360,44 +338,28 @@ console.log('The long view');
   noErrors(p,'still no script errors');
 }
 
+/* ---------------- Water year 2026, month by month ---------------- */
+console.log('Water year 2026, month by month');
+{
+  const p=await load('water-year-2026.html');
+  noErrors(p);
+  navOk(p.document,'water-year-2026.html');
+  const main=p.document.querySelector('main');
+  noNaN(main,'player page');
+  ok(!!p.document.getElementById('tslider')&&!!p.document.querySelector('#viz *'),'month-by-month player drawn');
+  ok(/this page is not updated/.test(main.textContent),'says it is a finished year');
+  ok(!p.document.querySelector('script[src="js/story.js"]')&&!p.document.getElementById('report-body'),'the report around the player is gone');
+  ok(!TODAYWORD.test(main.textContent),'the player page calls nothing today’s');
+  noErrors(p,'still no script errors');
+}
+
 /* ---------------- About ---------------- */
 console.log('About');
 {
   const t=fs.readFileSync(path.join(ROOT,'about.html'),'utf8');
-  ok(!/<h2>Water year 2026<\/h2>/.test(t),'about no longer holds Water year 2026');
-  ok(!/Since September/.test(t),'about no longer holds Since September (it is the autumn check-in)');
-  ok(/href="reports\.html"/.test(t),'about points to Reports');
-}
-
-/* ---------------- Reports and the check-ins ---------------- */
-console.log('Reports');
-{
-  const p=await load('reports.html');
-  noErrors(p);
-  navOk(p.document,'reports.html');
-  const list=[...p.document.querySelectorAll('#report-list a')].map(a=>a.getAttribute('href'));
-  ok(list.join('|')==='check-in-2026-autumn.html|water-year-2026.html','newest first: the autumn check-in, then the yearly report');
-  ok(list.every(h=>fs.existsSync(path.join(ROOT,h))),'every listed report exists');
-  ok(/next check-in comes in early January/i.test(p.document.getElementById('reports-body').textContent),'says when the next one comes');
-  shortProse(p.document.querySelector('main'),'reports');
-}
-console.log('Autumn 2026 check-in');
-{
-  const p=await load('check-in-2026-autumn.html');
-  noErrors(p);
-  navOk(p.document,'reports.html');
-  const el=p.document.getElementById('checkin-body');
-  noNaN(el,'check-in');
-  ok(/^Written 23 November 2026 · this page is not updated$/.test(p.document.getElementById('checkin-written').textContent.trim()),'head says the day it was written and that it is not updated');
-  ok(!p.document.querySelector('script[src]'),'frozen: loads no scripts, so no figure can move');
-  const secs=[...el.querySelectorAll('section.lr-sec')].filter(s=>s.id!=='lr-method');
-  ok(secs.length>=3&&secs.every(s=>/\b\d{1,2} November( 2026)?\b/.test(s.textContent)),'every section carries its date');
-  ok(!/Del Norte at 875/.test(el.textContent.replace(/Correction:.*$/m,'')),'the 2003 Del Norte value is not used as a figure');
-  ok(!!el.querySelector('#lr-method li'),'method listed at the foot');
-  ok(!TODAYWORD.test(el.textContent.replace(/on Today\./,'').replace(/data\/live\.json/g,'')),'calls nothing today’s');
-  shortProse(p.document.querySelector('main'),'check-in');
-  const idx=fs.readFileSync(path.join(ROOT,'index.html'),'utf8');
-  ok(/href="check-in-2026-autumn\.html"/.test(idx),'Today links to the newest check-in');
+  ok(!/<h2>Water year 2026<\/h2>/.test(t),'about holds no Water year 2026 section');
+  ok(!/Since September/.test(t),'about holds no Since September section');
+  ok(/href="index\.html#zip-gate"/.test(t),'about points the ZIP to Today');
 }
 
 /* ---------------- Data page: the daily series and their dates ---------------- */
@@ -432,29 +394,26 @@ console.log('Agency flags: one flagged gage, one clean');
   const WORDS='DWR flag O: Original data as collected by the data collection platform';
   const DEF='https://dwr.state.co.us/Rest/GET/api/v2/referencetables/stationflags/?format=json&dataSource=DWR';
 
-  /* Today shows no gage reading, so it has nothing to note */
-  const td=await load('index.html',{live:F});
-  noErrors(td,'Today: no script errors');
-  const tl=await zip(td,'81101');
-  ok(!/\b782 cfs|\b737 cfs/.test(td.document.body.textContent)&&!tl.querySelector('a.flagnote'),'Today: shows no gage reading, so no note');
+  /* Today shows no gage reading until a ZIP opens its basin maps */
+  const t=await load('index.html',{live:F});
+  noErrors(t,'Today: no script errors');
+  ok(!/\b782 cfs|\b737 cfs/.test(t.document.body.textContent)&&!t.document.querySelector('a.flagnote'),'Today: with no ZIP, shows no gage reading, so no note');
 
-  /* the basin map, the step-down and its table: How it works */
-  const t=await load('how-it-works.html',{live:F});
-  noErrors(t);
+  /* the basin map, the step-down and its table: Today, under a ZIP */
   const local=await zip(t,'81101');   /* Alamosa: the Rio Grande basin */
   const lines=[...local.querySelectorAll('.flaglines li')].map(li=>li.textContent);
   ok(lines.some(s=>/Del Norte/i.test(s)&&s.includes(WORDS)&&s.includes(Math.round(F.gages[DN]).toLocaleString('en-US')+' cfs')),
-    'How it works: a line under the Rio Grande map names Del Norte, its reading and DWR’s words');
+    'Today, ZIP: a line under the Rio Grande map names Del Norte, its reading and DWR’s words');
   const links=[...local.querySelectorAll('a.flagnote')];
-  ok(links.length>=2&&links.every(a=>a.getAttribute('href')===DEF),'How it works: each note links CDSS’s station flags table');
+  ok(links.length>=2&&links.every(a=>a.getAttribute('href')===DEF),'Today, ZIP: each note links CDSS’s station flags table');
   const row=[...local.querySelectorAll('table.dtab tr')].find(tr=>/Del Norte/i.test(tr.textContent)&&/cfs/.test(tr.textContent));
-  ok(row&&row.querySelector('a.flagnote'),'How it works: the step-down table’s Del Norte row carries the note');
+  ok(row&&row.querySelector('a.flagnote'),'Today, ZIP: the step-down table’s Del Norte row carries the note');
   ok([...local.querySelectorAll('text, .bm-gage')].some(e=>/DWR flag O/.test(e.textContent||e.getAttribute('data-tip')||'')),
-    'How it works: the map label or tooltip names the flag');
-  noErrors(t,'How it works: still no script errors');
+    'Today, ZIP: the map label or tooltip names the flag');
+  noErrors(t,'Today, ZIP: still no script errors');
 
   const g=await zip(t,'81501');       /* Grand Junction: the Colorado basin */
-  ok(!/flag P|Provisional data subject/.test(g.innerHTML),'How it works: a provisional (P) reading carries no note');
+  ok(!/flag P|Provisional data subject/.test(g.innerHTML),'Today, ZIP: a provisional (P) reading carries no note');
 
   const m=await load('map.html',{live:F});
   noErrors(m,'map page: no script errors');
@@ -516,7 +475,7 @@ console.log('Recorded readings only');
   const m2=await load('map.html',{live:L,hash:'#m=3'});
   ok(!monthRe.test(m2.document.getElementById('viz').textContent),'map page: #m= in the address does not switch it to a month');
 
-  /* (c) the report's player, every month */
+  /* (c) the month-by-month player, every month */
   const p=await load('water-year-2026.html');
   noErrors(p,'player: no script errors');
   const pd=p.document, PW=p.window;

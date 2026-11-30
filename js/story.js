@@ -1,37 +1,27 @@
 "use strict";
 /* =====================================================================
-   THE PAGES — one script builds four pages from shared pieces; the page
-   is named by <body data-page>. docs/design.md says what goes where.
+   THE PAGES — one script builds two pages from shared pieces; the page is
+   named by <body data-page>. docs/design.md says what goes where.
 
-     today     (index.html)            the newest day's readings only: the
-                                       seven basins, Blue Mesa, your
-                                       reservoirs by ZIP
-     report    (water-year-2026.html)  the closed year, frozen: snow, where
-                                       each basin ended on 30 September,
-                                       the month-by-month player, snow in
-                                       and water out
-     longview  (long-view.html)        the record year by year: Lake Powell
-                                       and the snowpack by decade
-     how       (how-it-works.html)     snow, reservoirs, basins, tunnels,
-                                       the megadrought, and the ZIP trace
+     today   (index.html)   the newest day's readings only: the seven
+                            basins, snow so far, Lake Powell, Blue Mesa;
+                            and by ZIP, your reservoirs with their basin
+                            maps and step-downs
+     graphs  (graphs.html)  the charts: snowpack through the year and by
+                            decade, Lake Powell every September, each
+                            basin's snow and storage through water year 2026
 
    "Today", "right now" and "live" are said only of a figure from the newest
    day's readings (LIVE_META.day); every other figure carries its own date.
-   Year-specific numbers are never hard-coded in prose beside a figure
-   (see BASININFO) — the derived value is the single source.
+   The words are captions: what a chart shows, its source and its date.
    ===================================================================== */
 (function(){
 /* WEST / slopeOf live in data.js; kaf/af/glass geometry in charts.js */
 const {kaf,af,sparkPath,glassGlyph,PAL}=window.CW_CHARTS;
 const cleanName=n=>n.replace(/ (Reservoir|Res\.|Lake|Canyon)$/,'');
-/* possessive that respects names already ending in s ("the Arkansas' snowpack") */
-const poss=n=>n+(/s$/i.test(n)?'’':'’s');
 /* "Res." is fine on a cramped map label, but reads badly mid-sentence */
 const proseName=n=>n.replace(/ Res\.$/,' Reservoir');
-const FULLMON={Oct:'October',Nov:'November',Dec:'December',Jan:'January',Feb:'February',
-  Mar:'March',Apr:'April',May:'May',Jun:'June',Jul:'July',Aug:'August',Sep:'September'};
 const PAGE=document.body.dataset.page||'today';
-const monthName=mi=>FULLMON[MONTHS[mi].split(' ')[0]]||MONTHS[mi];
 const W=n=>wikify(n);
 let curTap=null, curZip=null;
 let curSel=null;   /* the basin picked in the explorer — survives re-renders */
@@ -41,7 +31,6 @@ function sec(id,kicker,title,body){
   return `<section class="lr-sec" id="lr-${id}">`
     +`<p class="lr-kicker">${kicker}</p><h2 class="lr-h2">${title}</h2>${body}</section>`;
 }
-const cite=s=>`<span class="lr-cite">${s}</span>`;
 
 function glassMini(r){
   const rd=readingOf(r);
@@ -110,144 +99,47 @@ function glassGroup(title,arr,totCap){
 }
 
 /* =====================================================================
-   ACT 1 — COLORADO
+   GRAPHS — snow
    ===================================================================== */
-
-/* §1 snowpack + the water year.
-   The explainer (How it works) and the charts are on different pages now:
-   the season chart with water year 2026 on it is in the 2026 report, the
-   decade bars and table are on the long view. */
-const LATE_MAY_WK=33;    /* water-year week index covering ~20–26 May */
-/* the decade figures, from SNOW_DECADES only; null when it is not loaded */
-function decadeFigs(){
-  const D=(typeof SNOW_DECADES!=='undefined')&&SNOW_DECADES;
-  if(!D||!D.dec)return null;
-  const keys=Object.keys(D.dec).sort();
-  const a=D.dec[keys[0]], z=D.dec[keys[keys.length-1]];
-  if(!a||!z||!a.peak)return null;
-  const wk=LATE_MAY_WK, ga=a.wk[wk], gz=z.wk[wk];
-  return {D,keys,a,z,first:keys[0],last:keys[keys.length-1],
-    drop:Math.round((1-z.peak/a.peak)*100),
-    springDrop:(ga>0&&gz!=null)?Math.round((1-gz/ga)*100):null};
-}
-function decadePeakLine(){
-  const f=decadeFigs(); if(!f)return '';
-  return `the median peak snowpack fell from ${f.a.peak} in (${f.first}) to ${f.z.peak} in (${f.last}) on a fixed panel of ${f.D.n} SNOTEL sites`;
-}
-function decadeTrend(){
-  const f=decadeFigs(); if(!f)return '';
-  const yrs=f.z.n&&f.z.n<10?` (${f.z.n} years so far)`:'';
-  return `<p class="lr-p">${W(`The same ${f.D.n} long-record {{SNOTEL}} sites in every decade, so the comparison does not depend on which sites were running.`)}</p>
-     <ul class="lr-list">
-       <li>Median peak snowpack, ${f.first}: <b>${f.a.peak} in</b> of water.</li>
-       <li>Median peak snowpack, ${f.last}${yrs}: <b>${f.z.peak} in</b>, about <b>${f.drop}%</b> lower.</li>
-       ${f.springDrop!=null?`<li>The week of 20 May: the ${f.last} median holds about <b>${f.springDrop}% less</b> than the ${f.first}.</li>`:''}
-       <li>Source: NRCS AWDB SNOTEL snow-water equivalent; the table under the chart has every decade.</li>
-     </ul>`;
-}
-function decadeYearLine(){
-  const D=(typeof SNOW_DECADES!=='undefined')&&SNOW_DECADES;
-  const cur=D&&D.curStats;
-  if(!cur)return '';
-  const f=decadeFigs();
-  return `<ul class="lr-list">
-       <li>Peak snowpack, water year ${D.curWY}: <b>${cur.peak} in</b> of water${cur.peakWk!=null?`, in ${peakWhen(cur.peakWk)}`:''}.</li>
-       ${f?`<li>Median peak for the ${f.last} so far: ${f.z.peak} in. For the ${f.first}: ${f.a.peak} in.</li>`:''}
-       ${cur.apr1!=null?`<li>Left on 1 April: <b>${cur.apr1} in</b>.</li>`:''}
-       <li>Source: a fixed panel of ${D.n} long-record NRCS SNOTEL sites, the same sites in every decade.</li>
-     </ul>`;
-}
-/* water-year week index → "early March" etc. (week 0 starts 1 October) */
-function peakWhen(wk){
-  const d=new Date(Date.UTC(2025,9,1)+wk*7*864e5);
-  const m=d.toLocaleString('en-US',{month:'long',timeZone:'UTC'}), day=d.getUTCDate();
-  return (day<=10?'early ':day<=20?'mid-':'late ')+m;
-}
-function secSnowHow(){
-  const facts=COLORADO_FACTS.map(f=>
-    `<div class="fact"><div class="fact-stat">${f.stat}</div>`
-    +`<div class="fact-lab">${W(f.lab)} ${cite(f.cite)}</div></div>`).join('');
-  return sec('snow','Where it begins','Colorado’s water starts as snow',
-    `<p class="lr-p">${W(`Snow on the high country is the state’s first store of water; the reservoirs come after.`)}</p>
-     <div class="fact-grid">${facts}</div>
-     <ul class="lr-list">
-       <li>${W(`Snow is measured as {{snow water equivalent|snow-water equivalent}}: the depth of water it would melt into.`)}</li>
-       <li>Snow builds through winter and melts in spring: the season week by week, decade medians and 2026, is in <a href="water-year-2026.html#lr-snow">the 2026 report</a> (NRCS SNOTEL, 43 fixed sites).</li>
-       <li>The decades side by side: <a href="long-view.html#lr-snowdecades">the long view</a>.</li>
-     </ul>`);
-}
-function secSnowReport(){
-  const chart=window.CW_HISTORY&&CW_HISTORY.hasSnowChart()
-    ?'<div class="cw-mount" data-cw="snowState" data-closed="1"></div>':'';
-  return sec('snow','Snow','The snow that peaked early',
-    `${decadeYearLine()}
-     ${chart?`<div class="lr-chart">${chart}<div class="lr-chart-cap">The 1980s and 2020s medians and water year 2026, week by week · statewide snow-water equivalent on the fixed SNOTEL panel (NRCS). Shaded: the melt season.</div></div>`:''}
-     <p class="lr-p lr-aside">Every decade since the 1980s: <a href="long-view.html#lr-snowdecades">the long view</a>.</p>`);
+function secSnowSeason(){
+  if(!(window.CW_HISTORY&&CW_HISTORY.hasSnowChart()))return '';
+  return sec('snow','Snow','Snowpack through the year',
+    `<div class="lr-chart"><div class="cw-mount" data-cw="snowState" data-closed="1"></div><div class="lr-chart-cap">The 1980s and 2020s medians and water year 2026, week by week · statewide snow-water equivalent on the fixed SNOTEL panel (NRCS). Shaded: the melt season.</div></div>`);
 }
 function secSnowDecades(){
-  const bars=window.CW_HISTORY&&CW_HISTORY.hasDecades()
-    ?'<div class="cw-mount" data-cw="snowBars"></div>':'';
-  const table=window.CW_HISTORY&&CW_HISTORY.hasDecades()?CW_HISTORY.snowDecadeTable():'';
-  return sec('snowdecades','Snowpack by decade','The snowpack, decade by decade',
-    `${decadeTrend()}
-     ${bars?`<div class="lr-chart">${bars}<div class="lr-chart-cap">Median peak snowpack by decade on the fixed panel, water year 2026 last. No decade is higher than the one before; the 2000s and 2010s tie. Dashed: the 1980s level.</div>${table}</div>`:''}`);
+  if(!(window.CW_HISTORY&&CW_HISTORY.hasDecades()))return '';
+  const D=SNOW_DECADES;
+  return sec('snowdecades','Snow','Snowpack by decade',
+    `<div class="lr-chart"><div class="cw-mount" data-cw="snowBars"></div><div class="lr-chart-cap">Median peak snowpack by decade on the same ${D.n} long-record SNOTEL sites in every decade (NRCS AWDB snow-water equivalent), water year ${D.curWY} last. Dashed: the 1980s level.</div>${CW_HISTORY.snowDecadeTable()}</div>`);
 }
 
-/* §3 what reservoirs actually do (education) */
-function secReservoirs(){
-  const sanchez=RESBY['sanchez'];
-  const sn=sanchez&&(typeof RES_NORMALS!=='undefined')&&RES_NORMALS.sanchez;
-  const snLo=sn?Math.round(Math.min(...sn)/sanchez.cap*100):null, snHi=sn?Math.round(Math.max(...sn)/sanchez.cap*100):null;
-  return sec('reservoirs','The lakes','What a reservoir is for',
-    `<p class="lr-p">A reservoir holds the spring melt and releases it through the rest of the year.</p>
-     <ul class="lr-list">
-       <li>Storage is read against the median for that week of the year, not against full: levels are meant to fall through summer (Colorado DWR telemetry, medians from 2005).</li>
-       <li><b>Carryover</b> is the water still stored on 30 September, when the next water year begins. Each basin’s 30 September 2026 figure is in <a href="water-year-2026.html#lr-basins">the 2026 report</a>.</li>
-       ${sn?`<li>${cleanName(sanchez.n)}, in the San Luis Valley: in a median week it holds ${snLo}% to ${snHi}% of its capacity, so a low reading there is its normal (DWR, weekly medians).</li>`:''}
-       <li>${W(`Cherry Creek is a flood-control reservoir built by the US Army Corps of Engineers ({{Cherry Creek Dam}}). The site draws it and Bear Creek as flood-control pools, not supply.`)}</li>
-     </ul>
-     <h3 class="lr-h3">Summer rain</h3>
-     <ul class="lr-list">
-       <li>${W(`The {{North American monsoon}} brings summer storms to the Southwest, typically June to mid-September.`)}</li>
-       <li>${W(`{{flash flood|Flash flooding}} is a serious danger during the monsoon.`)}</li>
-       <li>Whether a summer’s rain reached the reservoirs shows in the basin’s storage line for that year: <a href="water-year-2026.html#lr-snowin">snow in, water out</a>.</li>
-     </ul>`);
-}
 
-/* §4 the seven basins. One map, two sources of figures:
-     'today'   — the newest day's readings only (basinToday); a basin where no
-                 reservoir reported that day is drawn blank and says so
-     'yearend' — 30 September 2026, the derived monthly series (basinStats) */
+/* the seven basins, from the newest day's readings only (basinToday); a
+   basin where no reservoir reported that day is drawn blank and says so */
 const BMW=700,BMH=400, BGW=-109.05,BGE=-102.05,BGN=41,BGS=37;
 const bmx=lon=>(lon-BGW)/(BGE-BGW)*BMW, bmy=lat=>(BGN-lat)/(BGN-BGS)*BMH;
 const NOREAD='#33434D';
 function basinPathD(rings){
   return rings.map(r=>'M'+r.map(p=>bmx(p[0]).toFixed(1)+','+bmy(p[1]).toFixed(1)).join('L')+'Z').join(' ');
 }
-function basinFig(bid,mode){
-  if(mode==='today'){
-    const t=basinToday(bid);
-    const day=fmtDay(LIVE_META.day);
-    return {pct:t.pct,count:t.count,cap:t.cap,
-      tip:t.pct!=null
-        ?`<b>${t.pct}%</b> of the median for this week<br>${t.n} of ${t.count} reservoirs reported today (${day})`
-        :`No reservoir reported today (${day})<br>${t.count} reservoirs here`,
-      aria:t.pct!=null?`${t.pct}% of the median for this week, ${t.n} of ${t.count} reservoirs reporting today`
-        :`no reservoir reporting today`};
-  }
-  const st=basinStats(bid);
-  return {pct:st.pct,count:st.count,cap:st.cap,
-    tip:`<b>${st.pct}%</b> of normal storage on 30 September 2026<br>${st.count} reservoirs · ${kaf(st.cap)} KAF when full`,
-    aria:`${st.pct}% of normal storage on 30 September 2026`};
+function basinFig(bid){
+  const t=basinToday(bid);
+  const day=fmtDay(LIVE_META.day);
+  return {pct:t.pct,count:t.count,cap:t.cap,
+    tip:t.pct!=null
+      ?`<b>${t.pct}%</b> of the median for this week<br>${t.n} of ${t.count} reservoirs reported today (${day})`
+      :`No reservoir reported today (${day})<br>${t.count} reservoirs here`,
+    aria:t.pct!=null?`${t.pct}% of the median for this week, ${t.n} of ${t.count} reservoirs reporting today`
+      :`no reservoir reporting today`};
 }
 /* Choropleth: fill encodes storage vs that basin's own normal (ramp), at a
    CONSTANT opacity — selection/hover live on the stroke only, because varying
    fill-opacity would read as a different storage value. */
-function stateBasinsSVG(home,sel,mode){
+function stateBasinsSVG(home,sel){
   if(typeof BASIN_GEO==='undefined')return '';
   const figs={};
-  Object.keys(BASIN_GEO).forEach(bid=>{figs[bid]=basinFig(bid,mode);});
-  let s=`<svg class="basinmap" viewBox="0 0 ${BMW} ${BMH}" role="group" aria-label="Colorado's seven river basins, shaded by storage against each basin's own normal, ${mode==='today'?'from today’s readings':'on 30 September 2026'}">`;
+  Object.keys(BASIN_GEO).forEach(bid=>{figs[bid]=basinFig(bid);});
+  let s=`<svg class="basinmap" viewBox="0 0 ${BMW} ${BMH}" role="group" aria-label="Colorado's seven river basins, shaded by storage against each basin's own normal, from today’s readings">`;
   s+=`<image href="img/co-relief.webp" x="0" y="0" width="${BMW}" height="${BMH}" preserveAspectRatio="none" opacity="0.3"/>`;
   Object.keys(BASIN_GEO).forEach(bid=>{
     const f=figs[bid];
@@ -265,7 +157,7 @@ function stateBasinsSVG(home,sel,mode){
     s+=`<text class="sbasin-lab" x="${x}" y="${y}" text-anchor="middle" pointer-events="none">${bb.n.toUpperCase()}</text>`;
     s+=`<text class="sbasin-pct" x="${x}" y="${y}" dy="1.1em" text-anchor="middle" pointer-events="none">${f.pct!=null?f.pct+'%':'no reading'}</text>`;
   });
-  return s+'</svg>'+basinLegend(mode);
+  return s+'</svg>'+basinLegend();
 }
 /* The old legend showed five evenly-spaced swatches sampled at 55/70/85/100/112%
    — but `ramp()` is a piecewise scale with UNEVEN stops, so a swatch's position
@@ -274,11 +166,11 @@ function stateBasinsSVG(home,sel,mode){
    true position on a 0–120% scale, so the legend and the map are the same scale.
    Ticks are labelled, and 100% is called out as the thing being compared to. */
 const BXL_MAX=120;
-function basinLegend(mode){
+function basinLegend(){
   const grad=RAMPS.map(([v,c])=>`${c} ${(Math.min(v,BXL_MAX)/BXL_MAX*100).toFixed(1)}%`).join(',');
   const ticks=[0,25,50,75,100,BXL_MAX];
   return `<div class="bx-legend">
-    <div class="bxl-cap">Storage vs this basin’s own normal${mode==='today'?' · today':' · 30 September 2026'}</div>
+    <div class="bxl-cap">Storage vs this basin’s own normal · today</div>
     <div class="bxl-scale">
       <div class="bxl-bar" style="background:linear-gradient(90deg,${grad})"></div>
       <div class="bxl-ticks">${ticks.map(v=>
@@ -287,34 +179,25 @@ function basinLegend(mode){
     </div>
     <ul class="bxl-note lr-list">
       <li>100% = the median storage for this week of the year across the record, not full.</li>
-      <li>Each basin against its own median, so they read side by side.</li>${
-      mode==='today'?'<li>Dark: no reservoir in that basin reported today.</li>':''}
+      <li>Each basin against its own median, so they read side by side.</li>
+      <li>Dark: no reservoir in that basin reported today.</li>
     </ul>
   </div>`;
 }
-function basinSummaryHTML(bid,home,mode){
+function basinSummaryHTML(bid,home){
   const b=BASINS.find(x=>x.id===bid);
   const slope=`<span>${WEST.includes(bid)?'West slope':'East slope'}</span>`;
-  if(mode==='today'){
-    const t=basinToday(bid);
-    return `<div class="bx-head"><span class="bx-name">${b.n}${bid===home?' · your basin':''}</span>`
-      +`<span class="bx-pct"${t.pct!=null?` style="color:${rampText(t.pct)}"`:''}>${t.pct!=null?t.pct+'% of normal today':'no reading today'}</span></div>`
-      +`<p class="bx-blurb">${W(BASININFO[bid]||'')}</p>`
-      +`<div class="bx-stats">${slope}<span>${t.n} of ${t.count} reservoirs reported today</span>`
-      +`<span>${kaf(t.cap)} KAF full</span></div>`;
-  }
-  const st=basinStats(bid);
+  const t=basinToday(bid);
   return `<div class="bx-head"><span class="bx-name">${b.n}${bid===home?' · your basin':''}</span>`
-    +`<span class="bx-pct" style="color:${rampText(st.pct)}">${st.pct}% of normal on 30 September</span></div>`
+    +`<span class="bx-pct"${t.pct!=null?` style="color:${rampText(t.pct)}"`:''}>${t.pct!=null?t.pct+'% of normal today':'no reading today'}</span></div>`
     +`<p class="bx-blurb">${W(BASININFO[bid]||'')}</p>`
-    +`<div class="bx-stats">${slope}<span>${st.count} reservoirs</span>`
-    +`<span>${kaf(st.cap)} KAF full</span>${st.nPct?`<span>${st.below} of ${st.nPct} reporting below normal</span>`:''}`
-    +`${st.largest?`<span>largest: ${cleanName(st.largest.n)}</span>`:''}</div>`;
+    +`<div class="bx-stats">${slope}<span>${t.n} of ${t.count} reservoirs reported today</span>`
+    +`<span>${kaf(t.cap)} KAF full</span></div>`;
 }
-function basinExplorer(home,mode){
+function basinExplorer(home){
   const sel=curSel||home||'colorado';
-  return `<div class="basinmap-wrap" id="basin-explorer" data-mode="${mode}">${stateBasinsSVG(home,sel,mode)}
-       <div class="bx-panel" id="basin-sel">${basinSummaryHTML(sel,home,mode)}</div></div>`;
+  return `<div class="basinmap-wrap" id="basin-explorer">${stateBasinsSVG(home,sel)}
+       <div class="bx-panel" id="basin-sel">${basinSummaryHTML(sel,home)}</div></div>`;
 }
 /* The seven basins as a plain list, newest day only: the table view of the
    today map, and the first thing a phone reader sees below it */
@@ -326,72 +209,26 @@ function basinTodayList(){
     +`<span class="tb-n">${r.t.n} of ${r.t.count} reporting</span>`
     +`<span class="tb-pct"${r.t.pct!=null?` style="color:${rampText(r.t.pct)}"`:''}>${r.t.pct!=null?r.t.pct+'%':'–'}</span></li>`).join('')}</ul>`;
 }
-function secBasinsHow(){
-  return sec('basins','The basins','Seven basins, seven different years',
-    `<ul class="lr-list">
-       <li>${W(`The site uses seven basins, the seven water divisions of Colorado DWR: four west of the {{Continental Divide}}, three east.`)}</li>
-       <li>Each is measured against its own median, so they can be read side by side.</li>
-       <li>On 30 September 2026 they ranged from 23% (Gunnison) to 97% (South Platte) of median storage (<a href="data.html">basin history CSV</a>).</li>
-       <li>Each basin <a href="index.html">today</a>, from the day’s readings; and on <a href="water-year-2026.html#lr-basins">30 September 2026</a>.</li>
-     </ul>`);
-}
-function secBasinsReport(home){
-  return sec('basins','Where each basin ended','Storage on 30 September 2026, against each basin’s median',
-    `<p class="lr-p">The carryover water year 2027 starts from. Tap a basin for its details.</p>
-     ${secStorage2026()}
-     ${basinExplorer(home,'yearend')}
-     <p class="lr-p lr-cap">Boundaries: USGS Watershed Boundary Dataset (public domain). Storage: Colorado DWR telemetry, monthly in the <a href="data.html">basin history CSV</a>.</p>`);
+
+/* Lake Powell, year by year */
+function secPowell(){
+  if(!(window.CW_HISTORY&&CW_HISTORY.hasPowell()))return '';
+  const P=POWELL_ANNUAL, last=P[P.length-1];
+  return sec('powell','Lake Powell',`Lake Powell, every September since ${P[0][0]}`,
+    `<div class="lr-chart"><div class="cw-mount" data-cw="powell"></div><div class="lr-chart-cap">${W(`{{Lake Powell}} storage at the end of each September, ${P[0][0]} to ${last[0]} · US Bureau of Reclamation daily storage.`)} Chart lines: power needs 3,490 ft; dead pool, the lowest water can leave the dam, is 3,370 ft (Wikipedia, <a href="https://en.wikipedia.org/wiki/Glen_Canyon_Dam#Water_storage_and_distribution" target="_blank" rel="noopener">Glen Canyon Dam</a>).</div>${CW_HISTORY.powellTable?CW_HISTORY.powellTable():''}</div>`);
 }
 
-/* §5 the long view: Lake Powell year by year */
-function secPowell(){
-  const powell=window.CW_HISTORY&&CW_HISTORY.hasPowell()
-    ?'<div class="cw-mount" data-cw="powell"></div>':'';
-  const powellTable=window.CW_HISTORY&&CW_HISTORY.hasPowell()&&CW_HISTORY.powellTable
-    ?CW_HISTORY.powellTable():'';
-  const pk=(typeof POWELL_ANNUAL!=='undefined')?POWELL_ANNUAL.reduce((a,b)=>b[1]>a[1]?b:a):null;
-  const last=(typeof POWELL_ANNUAL!=='undefined')?POWELL_ANNUAL[POWELL_ANNUAL.length-1]:null;
-  return sec('powell','Lake Powell','Every September since 1963',
-    `<p class="lr-p">${W(`{{Lake Powell}} on the Colorado River, at the end of each September${pk&&last?`, ${POWELL_ANNUAL[0][0]} to ${last[0]}`:''} (USBR daily storage).`)}</p>
-     ${pk&&last?`<ul class="lr-list">
-       <li>Peak: <b>${(pk[1]/1e6).toFixed(1)}M acre-feet</b>, September ${pk[0]}.</li>
-       <li>First filled to full pool (3,700 ft): 22 June 1980 (Wikipedia).</li>
-       <li>September ${last[0]}: <b>${(last[1]/1e6).toFixed(2)}M acre-feet</b>${lowestSince(POWELL_ANNUAL)}.</li>
-       <li>Chart lines: power needs 3,490 ft; dead pool, the lowest water can leave the dam, is 3,370 ft (Wikipedia, <a href="https://en.wikipedia.org/wiki/Glen_Canyon_Dam#Water_storage_and_distribution" target="_blank" rel="noopener">Glen Canyon Dam</a>).</li>
-       <li>Every year’s figure: the table under the chart.</li>
-     </ul>`:''}
-     ${powell?`<div class="lr-chart">${powell}<div class="lr-chart-cap">${W(`{{Lake Powell}} annual storage${pk&&last?`, from a peak near ${(pk[1]/1e6).toFixed(1)}M acre-feet (${pk[0]}) to ${(last[1]/1e6).toFixed(1)}M (${last[0]})`:''} · US Bureau of Reclamation`)}</div>${powellTable}</div>`:''}`);
-}
-/* ", the lowest since 1964": the newest year against every earlier one */
-function lowestSince(P){
-  if(!P||P.length<2)return '';
-  const last=P[P.length-1];
-  for(let i=P.length-2;i>=0;i--)if(P[i][1]<=last[1])return i===P.length-2?'':`, the lowest since ${P[i][0]}`;
-  return ', the lowest on this record';
-}
-/* the megadrought: the explainer, on How it works */
-function secMegadrought(){
-  return sec('longview','A drier baseline','A drought, and a drier baseline',
-    `<ul class="lr-list">
-       <li>${W(`The southwestern {{megadrought}} began in 2000: the driest multi-decade period the region has seen since at least 800 CE (Wikipedia).`)}</li>
-       <li>${W(`Colorado River flows have been below average since 2000 as a result of it ({{Lake Powell}}, Wikipedia).`)}</li>
-       <li>${W(`Flows have declined further from evaporation off reservoirs and, after 2000, reduced snowpack with warmer winters in the Rockies ({{Colorado River}}, Wikipedia).`)}</li>
-       <li>${W(`Some researchers find the Colorado River basin is undergoing {{aridification}} (Wikipedia).`)}</li>
-       <li>${W(`{{Blue Mesa Reservoir}}, the largest lake entirely in Colorado, is upstream of Lake Powell; in 2022 the need to release water to aid Lake Powell cancelled its boating season for the first time (Wikipedia).`)}</li>
-       ${decadePeakLine()?`<li>On the site’s own record: ${decadePeakLine()} (<a href="long-view.html#lr-snowdecades">the long view</a>).</li>`:''}
-     </ul>`);
-}
 
 /* =====================================================================
-   ACT 2 — YOUR BASIN
+   YOUR BASINS — the maps and step-downs behind a ZIP
 
    A hierarchy implies containment, but Colorado's water isn't contained:
    for most of the Front Range the majority of stored supply sits in a
-   different basin, across the Divide. So this act is about the basin the
-   water COMES FROM, and shows the basin you LIVE IN alongside whenever
-   those differ — otherwise the "your basin" map would omit the reader's
-   own largest reservoirs (Denver's Dillon and Williams Fork, 56% of its
-   storage, are in the Colorado headwaters, not the South Platte).
+   different basin, across the Divide. So this shows the basin the water
+   COMES FROM, and the basin you LIVE IN alongside whenever those differ.
+   Otherwise the map would omit the reader's own largest reservoirs
+   (Denver's Dillon and Williams Fork, 56% of its storage, are in the
+   Colorado headwaters, not the South Platte).
    ===================================================================== */
 /* stored capacity of this tap's supply, split by the basin it sits in */
 function supplySplit(tap){
@@ -430,29 +267,12 @@ function basinStatPanel(bid){
          <div class="bp-lab">${rep.length?`of those reporting today<br>below normal`:`below normal:<br>no reading today`}</div></div>
      </div>`;
 }
-/* The drop across a basin, in prose. Gravity is the whole plumbing system —
-   almost nothing here is pumped — and the sheer number of feet is the thing
-   people don't picture until they see it written down. */
-function dropLine(sb,b){
-  const d=window.CW_BASINMAP&&CW_BASINMAP.drop?CW_BASINMAP.drop(sb):null;
-  if(!d)return '';
-  const ft=n=>Math.round(n).toLocaleString('en-US');
-  return `<ul class="lr-list">
-     <li>Highest measured point in the ${b.n}: <b>${d.hiName}</b>, ${ft(d.hi)} ft. Lowest: <b>${d.loName}</b>, ${ft(d.lo)} ft. A drop of <b>${ft(d.drop)} ft</b>.</li>
-     <li>${W(`Not all of it is downhill: tunnels under the Divide move water across a watershed boundary ({{transmountain diversion|interbasin transfer}}), and {{Lake Nighthorse}} is filled by pumping from the {{Animas River|Animas}}.`)}</li>
-   </ul>`;
-}
-/* One basin's step-down: heading, the reading instructions (which depend on
-   which way the basin drains), the drop, and the diagram. */
-function flowBlock(bid,bo,svg,opts){
+/* One basin's step-down: the heading and the diagram, whose caption says
+   which way it reads (that depends on which way the basin drains). */
+function flowBlock(bid,bo,svg,suffix){
   if(!svg)return '';
-  opts=opts||{};
   const west=WEST.includes(bid);
-  const inSide=west?'right':'left', outSide=west?'left':'right';
-  return `<h3 class="lr-h3">How the water steps down${opts.suffix||''}</h3>
-     ${opts.intro?`<p class="lr-p">${W(opts.intro)}</p>`:''}
-     <p class="lr-p">Headwaters on the <b>${inSide}</b>, then each reservoir and gage in order; the water leaves the basin on the <b>${outSide}</b>${opts.tunnel?`, and for you through a tunnel under the Divide`:''}.</p>
-     ${dropLine(bid,bo)}
+  return `<h3 class="lr-h3">How the water steps down${suffix||''}</h3>
      <div class="lr-chart cw-hover"><div class="mapscroll">${svg}</div><div class="lr-chart-cap">${bo.n} basin · ${west
        ? `<b>this basin drains west</b>, toward Utah, so the diagram reads <b>right to left</b>, the direction the water goes on a map. `
        : `<b>this basin rises east of the Divide</b> and leaves the state that way, so the diagram reads left to right. `}<b>Height runs down the page</b>,
@@ -465,172 +285,62 @@ function flowBlock(bid,bo,svg,opts){
          window.CW_BASINMAP&&CW_BASINMAP.flagLines?CW_BASINMAP.flagLines(bid):''}${
          window.CW_BASINMAP&&CW_BASINMAP.flowTable?CW_BASINMAP.flowTable(bid):''}</div>`;
 }
-function secMyBasin(tap){
+function secYourBasins(tap){
+  if(!window.CW_BASINMAP)return '';
   const hb=tap.hb;
   const sp=supplySplit(tap);
-  /* the act's subject is where the water is stored, not where the reader
-     stands — they are the same basin for most of the state, and different
-     for most of the population */
+  /* the subject is where the water is stored, not where the reader stands:
+     the same basin for most of the state, a different one for most of its
+     people */
   const sb=sp.ranked.length?sp.ranked[0][0]:hb;
   const cross=sb!==hb;
   const b=BASINS.find(x=>x.id===sb), homeB=BASINS.find(x=>x.id===hb);
-  const shareOut=cross?Math.round(sp.ranked[0][1]/sp.tot*100):0;
-  const homeShare=cross?Math.round((sp.ranked.filter(e=>e[0]===hb)[0]||[0,0])[1]/sp.tot*100):100;
-  const map=window.CW_BASINMAP?CW_BASINMAP.render(sb,tap):'';
-  const homeMap=cross&&window.CW_BASINMAP?CW_BASINMAP.render(hb,tap):'';
-  const flowSVG=window.CW_BASINMAP&&CW_BASINMAP.flow?CW_BASINMAP.flow(sb,tap):'';
-  /* When the supply basin isn't the one you live in, the home basin needs its
-     own step-down too. Denver's supply basin is the Colorado, so showing only
-     that left a Denver reader with no South Platte at all — the river running
-     through their own city was missing from the page. */
-  const homeFlow=cross&&window.CW_BASINMAP&&CW_BASINMAP.flow?CW_BASINMAP.flow(hb,tap):'';
-  const tuns=(tap.tun||[]).map(n=>TUNNELS[n]?[n,TUNNELS[n]]:null).filter(Boolean);
-  const plumbing=tuns.length
-    ? `<h3 class="lr-h3">The tunnels</h3>
-       <p class="lr-p">${W(`{{transmountain diversion|Tunnels under the Divide}} tied to your supply, with the year each opened:`)}</p>
-       <ul class="tunlist">`
-      +tuns.map(([n,t])=>`<li><span class="tun-yr">${t.year}</span><span class="tun-body"><a class="wikilink" href="https://en.wikipedia.org/wiki/${t.wiki}" target="_blank" rel="noopener"><b>${n}</b></a> · ${t.mi} mi · ${t.proj}. ${t.note.charAt(0).toUpperCase()+t.note.slice(1)}.</span></li>`).join('')
-      +`</ul>`
-    : `<h3 class="lr-h3">No tunnel feeds this one</h3>
-       <p class="lr-p">${W(`None of the site’s tunnels under the {{Continental Divide}} brings water into this basin.`)}</p>`;
   const capCommon=`Reservoirs are drawn as glasses (size = capacity, fill = storage, color = against normal), rivers in their headwater colors, ◆ streamgages show their newest flow reading. Each glass shows its newest reading, dated in the table below. <b>Your own reservoirs are outlined in white.</b>`;
-  return sec('mybasin','Act two · your basin',
-    cross?'Two basins, one tap':`The ${b.n}`,
+  const mapBlock=(bid,bo)=>{
+    const map=CW_BASINMAP.render(bid,tap);
+    return map?`<div class="lr-chart cw-hover"><div class="mapscroll">${map}</div><div class="lr-chart-cap">The ${bo.n} basin. ${capCommon}</div>${
+      CW_BASINMAP.flagLines?CW_BASINMAP.flagLines(bid):''}${CW_BASINMAP.resTable?CW_BASINMAP.resTable(bid):''}</div>`:'';
+  };
+  /* When the supply basin isn't the one you live in, the home basin gets its
+     own map and step-down too: Denver's supply basin is the Colorado, and
+     showing only that would leave the river through the city off the page. */
+  return sec('mybasin',cross?'Your basins':'Your basin',
+    cross?`${b.n} and ${homeB.n}`:`The ${b.n}`,
     (cross
-      ? `<ul class="lr-list">
-           <li>You live in the <b>${homeB.n}</b>; about <b>${homeShare}%</b> of your provider’s storage capacity is there.</li>
-           <li>${W(`<b>${shareOut}%</b> is in the <b>${b.n}</b>, across the {{Continental Divide}}, and reaches you through a tunnel.`)}</li>
-           <li>Both basins are mapped below. Shares are of capacity when full, from the site’s reservoir list.</li>
-         </ul>
-         ${splitBar(sp,hb)}
-         <h3 class="lr-h3">Where your water is stored: the ${b.n}</h3>
-         <p class="lr-p">${W(BASININFO[sb]||'')}</p>
+      ? `${splitBar(sp,hb)}
+         <p class="lr-p lr-cap">Share of your provider’s storage capacity when full, by basin, from the site’s reservoir list.</p>
+         <h3 class="lr-h3">Where most of it is stored: the ${b.n}</h3>
          ${basinStatPanel(sb)}
-         ${map?`<div class="lr-chart cw-hover"><div class="mapscroll">${map}</div><div class="lr-chart-cap">${W(`The ${b.n} basin, holding ${shareOut}% of your stored water. ${capCommon}`)}</div>${CW_BASINMAP.flagLines?CW_BASINMAP.flagLines(sb):''}${CW_BASINMAP.resTable?CW_BASINMAP.resTable(sb):''}</div>`:''}
+         ${mapBlock(sb,b)}
          <div class="crossnote">${W(`↓ crosses the {{Continental Divide}}${tap.tun&&tap.tun.length?` through the <b>${tap.tun.join('</b> and <b>')}</b>`:''} ↓`)}</div>
          <h3 class="lr-h3">Where you live: the ${homeB.n}</h3>
-         <p class="lr-p">${W(BASININFO[hb]||'')}</p>
-         ${homeMap?`<div class="lr-chart cw-hover"><div class="mapscroll">${homeMap}</div><div class="lr-chart-cap">${W(`The ${homeB.n} basin, where you live and where the remaining ${homeShare}% is stored. ${capCommon}`)}</div>${CW_BASINMAP.flagLines?CW_BASINMAP.flagLines(hb):''}${CW_BASINMAP.resTable?CW_BASINMAP.resTable(hb):''}</div>`:''}`
-      : `<p class="lr-p">${W(BASININFO[sb]||'')}</p>
-         ${basinStatPanel(sb)}
-         ${map?`<div class="lr-chart cw-hover"><div class="mapscroll">${map}</div><div class="lr-chart-cap">${W(`The ${b.n} basin. ${capCommon}`)}</div>${CW_BASINMAP.flagLines?CW_BASINMAP.flagLines(sb):''}${CW_BASINMAP.resTable?CW_BASINMAP.resTable(sb):''}</div>`:''}`)
-    +`
-     ${flowBlock(sb,b,flowSVG,{suffix:cross?' in the '+b.n:'',tunnel:cross})}
-     ${flowBlock(hb,homeB,homeFlow,{suffix:' in the '+homeB.n,
-       intro:`The river you live on: its own snowmelt, plus what arrives through the tunnel.`})}
-     <h3 class="lr-h3">Snow in, water out</h3>
-     ${cross?`<p class="lr-p">The snow that fills your largest reservoirs falls in the <b>${b.n}</b>, not where you live.</p>`:''}
-     ${window.CW_HISTORY&&CW_HISTORY.hasSnowStore(sb)?`<p class="lr-p lr-aside">The ${poss(b.n)} snow and storage through water year 2026, month by month: <a href="water-year-2026.html#snowin-${sb}">the 2026 report</a>.</p>`:''}
-     ${plumbing}`);
+         ${mapBlock(hb,homeB)}`
+      : `${basinStatPanel(sb)}
+         ${mapBlock(sb,b)}`)
+    +flowBlock(sb,b,CW_BASINMAP.flow?CW_BASINMAP.flow(sb,tap):'',cross?' in the '+b.n:'')
+    +(cross?flowBlock(hb,homeB,CW_BASINMAP.flow?CW_BASINMAP.flow(hb,tap):'',' in the '+homeB.n):''));
 }
 
-/* Snow in, water out, for one basin, water year 2026 (the report) */
-function snowLineFor(bid){
-  if(typeof SNOW_BASIN==='undefined'||!SNOW_BASIN[bid])return '';
-  const b=BASINS.find(x=>x.id===bid);
-  const sn=SNOW_BASIN[bid];
-  const iMax=a=>a.reduce((bi,v,i)=>(v!=null&&(a[bi]==null||v>a[bi]))?i:bi,0);
-  const ic=iMax(sn.cur), inr=iMax(sn.nrm);
-  const pkc=sn.cur[ic], pkn=sn.nrm[inr];
-  if(!(pkn>0)||pkc==null)return '';
-  const rel=Math.round(pkc/pkn*100);
-  return `<ul class="lr-list">
-       <li>${b.n} snowpack peak: about <b>${rel}%</b> of the median peak, in ${monthName(ic)} (median: ${monthName(inr)}).</li>
-       <li>Storage below: the same basin’s reservoirs, as a share of capacity, one point a month.</li>
-     </ul>`;
-}
+
+/* Snow in, water out, for one basin, water year 2026 */
 function snowInOutBlock(bid){
   const b=BASINS.find(x=>x.id===bid);
   const chart=window.CW_HISTORY&&CW_HISTORY.hasSnowStore(bid)
     ?`<div class="cw-mount" data-cw="snowStore" data-basin="${bid}"></div>`:'';
   const chartTable=chart&&CW_HISTORY.snowStoreTable?CW_HISTORY.snowStoreTable(bid):'';
-  return `${snowLineFor(bid)}
-     ${chart?`<div class="lr-chart">${chart}<div class="lr-chart-cap">${b.n} basin, water year 2026 · top: snow-water equivalent on the basin’s long-record SNOTEL sites (NRCS). Bottom: storage as a share of supply capacity, flood-control pools left out. Band and dashed median: measured, CDSS daily basin totals since 2005, by week. 2026 storage: a monthly reconstruction (the July snapshot scaled by the basin’s monthly figure), so one dot a month. Two panels, two axes: inches of snow and percent full do not convert.</div>${chartTable}</div>`:''}`;
+  return chart?`<div class="lr-chart">${chart}<div class="lr-chart-cap">${b.n} basin, water year 2026 · top: snow-water equivalent on the basin’s long-record SNOTEL sites (NRCS). Bottom: storage as a share of supply capacity, flood-control pools left out. Band and dashed median: measured, CDSS daily basin totals since 2005, by week. 2026 storage: the sum of the reservoirs’ month-end readings (CDSS daily record), one dot a month; a month with a reservoir missing has no dot. Two panels, two axes: inches of snow and percent full do not convert.</div>${chartTable}</div>`:'';
 }
 function secSnowInOut(){
   const ids=BASINS.map(x=>x.id).filter(id=>id!=='all'&&window.CW_HISTORY&&CW_HISTORY.hasSnowStore(id));
   if(!ids.length)return '';
   const pick=(location.hash.match(/^#snowin-(\w+)/)||[])[1];
   const cur=ids.includes(pick)?pick:(ids.includes('colorado')?'colorado':ids[0]);
-  return sec('snowin','Snow in, water out','Each basin through the year',
+  return sec('snowin','Snow in, water out','Each basin through water year 2026',
     `<div class="seg seg-wrap" role="group" aria-label="Basin" id="snowin-pick">${ids.map(id=>
       `<button data-basin="${id}" aria-pressed="${id===cur}">${BASINS.find(x=>x.id===id).n}</button>`).join('')}</div>
      <div id="snowin-body">${snowInOutBlock(cur)}</div>`);
 }
 
-/* =====================================================================
-   ACT 3 — YOUR TAP
-   ===================================================================== */
-function secTap(tap){
-  const home=slopeOf(tap.hb);
-  const across=[], same=[];
-  (tap.res||[]).forEach(id=>{const r=RESBY[id]; if(!r)return; (slopeOf(r.b)!==home?across:same).push(r);});
-  const acrossBasins=[...new Set(across.map(r=>BASINS.find(b=>b.id===r.b).n))];
-  /* supply reservoirs only — flood-control pools are not part of the share */
-  const totCap=across.concat(same).filter(r=>!r.fc).reduce((s,r)=>s+r.cap,0);
-  const reveal=(across.length&&tap.tun&&tap.tun.length)
-    ? `<p class="reveal">${W(`Much of your water starts <b>across the {{Continental Divide}}</b>, in the ${acrossBasins.join(' and ')}, and crosses beneath the mountains through the <b>${tap.tun.join('</b> and <b>')}</b>.`)}</p>`
-    : '';
-  const fc=(tap.fcres&&tap.fcres.length)
-    ? `<p class="fc-note">${W(`The big lakes you see nearby (${tap.fcres.map(id=>cleanName(RESBY[id].n)).join(', ')}) are the flood-control reservoirs from earlier, not your supply.`)}</p>`
-    : '';
-  const approx=tap._approx
-    ? `<p class="lr-p lr-aside">${W(`ZIP ${tap.zip}’s exact provider is not mapped yet, so this shows the nearest system that is, <b>${tap.prov}</b>, for the regional picture. Your provider, and near the Divide sometimes the basin, may differ.`)}</p>`
-    : '';
-  return sec('tap','Act three · your tap',tap.prov,
-    approx+`<ul class="lr-list">
-       <li>Your water comes through <b>${tap.prov}</b>; a neighbor on another utility may drink from another river.</li>
-       <li>${W(`Colorado adopted {{prior appropriation}} in 1872: in a shortage, junior rights may get less water or none (Wikipedia).`)}</li>
-     </ul>
-     <div class="callout">
-       <p class="co-h">A note on the words</p>
-       <ul class="lr-list">
-         <li><b>Provider</b>: the city department, district or company that delivers your water. Not the same as a <b>Public Water System</b> under the Safe Drinking Water Act (one provider can run several), nor a water <b>right</b>.</li>
-         <li>Some entries cover a cluster of small neighboring providers.</li>
-         <li>ZIP codes are postal routes, not service areas: a regional picture. <a href="data.html#providers">How providers are modelled, and the authoritative answer →</a></li>
-       </ul>
-     </div>
-     ${tap.desc?`<p class="lr-p tap-desc">${tap.desc}</p>`:''}
-     ${reveal}
-     ${totCap?`<ul class="lr-list">
-        <li>These reservoirs hold <b>${kaf(totCap)} thousand acre-feet</b> when full.</li>
-        <li>Each row: its share of your provider’s storage capacity, its newest reading with its date, and the reservoir’s median year as a line.</li>
-      </ul>`:''}
-     ${glassGroup('Across the Divide: West Slope',across,totCap)}
-     ${glassGroup(home==='w'?'From your own basin':'From your side of the mountains',same,totCap)}
-     ${same.length===1&&across.length?`<p class="lr-p lr-aside">That one reservoir is all of your provider’s storage on this side of the Divide.</p>`:''}
-     ${fc}`);
-}
-
-function secAction(tap,zip){
-  const pl=providerLink(tap.prov);
-  const res=SAVE_RESOURCES.map(r=>`<li><a class="wikilink" href="${r.url}" target="_blank" rel="noopener">${r.lab}</a></li>`).join('');
-  return sec('action','Your move','What you can actually do',
-    `<p class="lr-p">Supply is set by snow; what a household can change is its use.</p>
-     <ul class="lr-list">
-       <li>${W(`In the United States, 50% to 70% of residential water goes on landscaping, most of it on lawns ({{Lawn}}, Wikipedia).`)}</li>
-       <li>The average US household uses more water outdoors than for showering and washing clothes combined (<a class="wikilink" href="https://www.epa.gov/watersense/outdoors" target="_blank" rel="noopener">EPA WaterSense</a>).</li>
-       <li>${pl?`Watering rules change by season and utility; the site does not guess yours: <a class="wikilink" href="${pl.url}" target="_blank" rel="noopener">${pl.lab} →</a>`
-         :`Watering rules change by season and utility; check <b>${tap.prov}</b>’s website.`}</li>
-     </ul>
-     <h3 class="lr-h3">Habits</h3>
-     <ul class="lr-list">
-       <li>Water before dawn or after dusk; skip a cycle after rain.</li>
-       <li>Replace turf with native and xeric plants.</li>
-       <li>Fix leaks: toilets, taps, drip lines.</li>
-       <li>Use your utility’s rebates for efficient fixtures and smart controllers.</li>
-     </ul>
-     <h3 class="lr-h3">Go deeper</h3>
-     <ul class="lr-list lr-links">${res}</ul>
-     <div class="explore-block">
-       <p class="xb-h">Want the whole state, reservoir by reservoir?</p>
-       <p class="xb-sub">The detailed map plots all ${RES.length} reservoirs, every gage and every tunnel at once. It is dense and best on a large screen.</p>
-       <div class="xb-links">
-         <a class="story-cta" href="map.html#zip=${zip}">Open the detailed map →</a>
-         <a class="xb-alt" href="water-year-2026.html#player">or watch water year 2026 month by month →</a>
-       </div>
-     </div>`);
-}
 
 /* =====================================================================
    TODAY — the newest day's readings only
@@ -650,7 +360,7 @@ function heroToday(){
 function secBasinsToday(home){
   const all=basinToday('all');
   return sec('basins','Today','Seven basins, from today’s readings',
-    `${basinExplorer(home,'today')}
+    `${basinExplorer(home)}
      ${basinTodayList()}
      <ul class="lr-list lr-cap">
        <li>Storage against the median for this week of the year.</li>
@@ -665,11 +375,7 @@ function secBlueMesa(){
   const src=rd.kind==='reading'?'Colorado DWR telemetry':rd.kind==='obs'?(bm.s||'published reading'):'estimate';
   return sec('bluemesa','The largest lake entirely in Colorado','Blue Mesa',
     `<div class="bignum"><div class="bignum-v" style="color:${rampText(rd.pm)}">${rd.pm}%</div>
-       <div class="bignum-lab">${W(`of the median for the week: {{Blue Mesa Reservoir}} ${readingWhen(rd)}, holding ${af(rd.sto)} acre-feet (${src}).`)}</div></div>
-     <ul class="lr-list lr-aside">
-       <li>Its link to Lake Powell: <a href="how-it-works.html#lr-longview">How it works</a>.</li>
-       <li>Lake Powell year by year: <a href="long-view.html">the long view</a>.</li>
-     </ul>`);
+       <div class="bignum-lab">${W(`of the median for the week: {{Blue Mesa Reservoir}} ${readingWhen(rd)}, holding ${af(rd.sto)} acre-feet (${src}).`)}</div></div>`);
 }
 /* This winter's snow on the fixed SNOTEL panel, against each reporting
    site's median for that day (data/live.json `snow`, scripts/fetch_live.py).
@@ -687,7 +393,7 @@ function secSnowToday(){
      <ul class="lr-list lr-cap">
        <li>${s.reporting} of the ${s.panel} panel sites reported on ${fmtDay(s.asOf)}. A site with no reading that day is left out, not estimated.</li>
        ${s.years?`<li>Median: each site’s own reading on that calendar day, water years ${s.years[0]} to ${s.years[1]}.</li>`:''}
-       <li>The panel: the same ${s.panel} long-record sites as <a href="long-view.html#lr-snowdecades">the snowpack by decade</a>.</li>
+       <li>The panel: the same ${s.panel} long-record sites as <a href="graphs.html#lr-snowdecades">the snowpack by decade</a>.</li>
      </ul>`);
 }
 /* Lake Powell's newest daily record, 30 September and a year earlier
@@ -710,7 +416,7 @@ function secPowellToday(){
      <ul class="lr-list lr-cap">
        ${vs(P.sep30,'End of water year 2026')}
        ${vs(P.yearAgo,'A year earlier')}
-       <li>Every September since 1963: <a href="long-view.html">the long view</a>.</li>
+       <li>Every September since 1963: <a href="graphs.html#lr-powell">the graph</a>.</li>
      </ul>`);
 }
 function renderToday(){
@@ -741,8 +447,7 @@ function secTapToday(tap,zip){
      ${glassGroup('Across the Divide: West Slope',across,totCap)}
      ${glassGroup(home==='w'?'From your own basin':'From your side of the mountains',same,totCap)}
      ${fc}
-     <p class="lr-p lr-aside"><a href="how-it-works.html#${zip}">Follow it from your tap to its basin and its tunnels →</a><br>
-       <a href="map.html#zip=${zip}">See it on the detailed map →</a></p>`);
+     <p class="lr-p lr-aside"><a href="map.html#zip=${zip}">See it on the detailed map →</a></p>`);
 }
 function localHero(tap,zip){
   const b=BASINS.find(x=>x.id===tap.hb);
@@ -752,99 +457,30 @@ function localHero(tap,zip){
 }
 
 /* =====================================================================
-   HOW IT WORKS — the explainer and the ZIP trace
+   GRAPHS — the charts on one page, each with its caption and its table.
+   It loads no daily readings, so nothing on it can drift into the new year.
    ===================================================================== */
-function renderHow(){
-  const el=document.getElementById('how-body');
-  el.innerHTML=`<header class="lr-hero"><p class="lr-eyebrow">Colorado water · how it works</p>
-       <h1 class="lr-title">How it works</h1>
-       <p class="lr-servedby">Where Colorado’s water comes from, where it is stored, and how it reaches your tap</p>
-       <p class="lr-sub">The state first, then your ZIP. Bold terms link to their sources.</p></header>`
-    +secSnowHow()+secReservoirs()+secBasinsHow()+secMegadrought();
+function renderGraphs(){
+  const el=document.getElementById('graphs-body');
+  el.innerHTML=`<header class="lr-hero"><p class="lr-eyebrow">Colorado water · graphs</p>
+       <h1 class="lr-title">Graphs</h1>
+       <p class="lr-servedby">Snowpack and Lake Powell on the record · each basin through water year 2026</p></header>`
+    +secSnowSeason()+secSnowDecades()+secPowell()+secSnowInOut();
   if(window.CW_HISTORY)CW_HISTORY.mountAll(el);
+  const pk=document.getElementById('snowin-pick'), body=document.getElementById('snowin-body');
+  if(pk&&body)pk.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
+    pk.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
+    body.innerHTML=snowInOutBlock(b.dataset.basin);
+    if(window.CW_HISTORY)CW_HISTORY.mountAll(body);
+  }));
 }
 
-/* =====================================================================
-   WATER YEAR 2026 — the closed year, frozen. This page loads no daily
-   readings, so nothing on it can drift into the new year.
-   ===================================================================== */
-function secFlow2026(){
-  return sec('flow','Streamflow','Streamflow, statewide, against the median',
-    `<ul class="lr-list">
-       <li>November to February: <b>76% to 79%</b>.</li>
-       <li>March: <b>93%</b>, the melt starting early.</li>
-       <li>April 60% · May 34% · June <b>27%</b>, the low.</li>
-       <li>July 46% · August 55% · September <b>59%</b>.</li>
-     </ul>`);
-}
-function secStorage2026(){
-  return `<ul class="lr-list">
-       <li>October to February: from 69% (Gunnison) to 116% (South Platte).</li>
-       <li>Gunnison <b>23%</b> (83% in March).</li>
-       <li>Colorado headwaters <b>52%</b> (93% in April).</li>
-       <li>Arkansas 86% · Rio Grande 87% · San Juan &amp; Dolores 91% · South Platte 97%.</li>
-       <li>Yampa &amp; White 78%, an estimate: no reservoir there reports.</li>
-     </ul>`;
-}
-function secPowell2026(){
-  return sec('record','2026 against the record','Lake Powell',
-    `<ul class="lr-list">
-       <li>30 September: <b>5.16M acre-feet</b>, the lowest end of a water year since 1964.</li>
-       <li>Low of the year: <b>5.07M</b> on 15 September, the lowest since June 1967.</li>
-       <li>Peak on record: 24.1M, September 1983. Source: USBR.</li>
-       <li>Every September since 1963, and snow by decade: <a href="long-view.html">the long view</a>.</li>
-     </ul>`);
-}
-function secMethod2026(){
-  return sec('method','Method','How the figures are made',
-    `<ul class="lr-list">
-       <li>Storage: Colorado DWR telemetry against each reservoir’s median for the week (daily records from 2005).</li>
-       <li>Streamflow: the mapped USGS and DWR gages against theirs (USGS daily values from 1991).</li>
-       <li>Rio Grande near Del Norte and South Platte at Kersey: DWR’s published daily record, 1991 to 2026 (USGS stopped in 2003 and 2000).</li>
-       <li>Snow: NRCS SNOTEL snow-water equivalent on a fixed panel of long-record sites.</li>
-       <li>Lake Powell: USBR Upper Colorado daily storage.</li>
-       <li>Every month, basin by basin: the <a href="data.html">basin history CSV</a> on the Data page.</li>
-     </ul>`);
-}
-function renderReport(){
-  const el=document.getElementById('report-body');
-  el.innerHTML=`<header class="lr-hero"><p class="lr-eyebrow">Report · water year 2026</p>
-       <h1 class="lr-title">Water year 2026</h1>
-       <p class="lr-servedby">1 October 2025 to 30 September 2026 · a finished year; this page is not updated</p></header>`
-    +secSnowReport()+secFlow2026()+secBasinsReport(null);
-  if(window.CW_HISTORY)CW_HISTORY.mountAll(el);
-  wireBasinExplorer(null);
-  const after=document.getElementById('report-after');
-  if(after){
-    after.innerHTML=secSnowInOut()+secPowell2026()+secMethod2026();
-    if(window.CW_HISTORY)CW_HISTORY.mountAll(after);
-    const pk=document.getElementById('snowin-pick'), body=document.getElementById('snowin-body');
-    if(pk&&body)pk.querySelectorAll('button').forEach(b=>b.addEventListener('click',()=>{
-      pk.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',String(x===b)));
-      body.innerHTML=snowInOutBlock(b.dataset.basin);
-      if(window.CW_HISTORY)CW_HISTORY.mountAll(body);
-    }));
-  }
-}
-
-/* =====================================================================
-   THE LONG VIEW — the record, year by year
-   ===================================================================== */
-function renderLongView(){
-  const el=document.getElementById('longview-body');
-  el.innerHTML=`<header class="lr-hero"><p class="lr-eyebrow">Colorado water · the long view</p>
-       <h1 class="lr-title">The long view</h1>
-       <p class="lr-servedby">The record, year by year. Each October the year just closed is added.</p></header>`
-    +secPowell()+secSnowDecades();
-  if(window.CW_HISTORY)CW_HISTORY.mountAll(el);
-}
 
 /* =====================================================================
    SHARED WIRING
    ===================================================================== */
 function wireBasinExplorer(home){
   const bx=document.getElementById('basin-explorer'); if(!bx)return;
-  const mode=bx.dataset.mode;
   const sel=document.getElementById('basin-sel');
   bx.querySelectorAll('.sbasin').forEach(p=>{
     const pick=()=>{
@@ -853,24 +489,18 @@ function wireBasinExplorer(home){
         x.classList.toggle('sel',x===p);
         x.setAttribute('aria-pressed',String(x===p));
       });
-      if(sel)sel.innerHTML=basinSummaryHTML(curSel,home,mode);};
+      if(sel)sel.innerHTML=basinSummaryHTML(curSel,home);};
     p.addEventListener('click',pick);
     p.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pick();}});
   });
   const svg=bx.querySelector('svg.basinmap');
   if(svg&&window.CW_CHARTS)CW_CHARTS.markHover(svg,{container:bx});
 }
-function renderMain(){
-  if(PAGE==='today')renderToday();
-  else if(PAGE==='how')renderHow();
-}
 function renderLocal(tap,zip){
   const el=document.getElementById('local-body');
   if(!el)return;
   el.hidden=false;
-  el.innerHTML=localHero(tap,zip)+(PAGE==='how'
-    ?secMyBasin(tap)+secTap(tap)+secAction(tap,zip)
-    :secTapToday(tap,zip));
+  el.innerHTML=localHero(tap,zip)+secTapToday(tap,zip)+secYourBasins(tap);
   if(window.CW_HISTORY)CW_HISTORY.mountAll(el);
   /* on a phone the maps are wider than the screen: open each one centred */
   el.querySelectorAll('.mapscroll').forEach(m=>{m.scrollLeft=(m.scrollWidth-m.clientWidth)/2;});
@@ -882,11 +512,11 @@ function renderLocal(tap,zip){
   });
 }
 
-/* ---------- entry wiring (Today and How it works) ---------- */
+/* ---------- entry wiring (Today) ---------- */
 function msg(t){const el=document.getElementById('zipmsg');if(el)el.textContent=t;}
 function choosePlace(tap,zip,scroll){
   curTap=tap; curZip=zip;
-  renderMain();                  /* re-render so the map marks the home basin */
+  renderToday();                 /* re-render so the map marks the home basin */
   renderLocal(tap,zip);
   history.replaceState(null,'','#'+zip);
   if(scroll!==false){
@@ -933,22 +563,21 @@ function syncFromHash(){
     const t=zipLookup(zip);
     if(t){curTap=t;curZip=zip;
       const zi=document.getElementById('zip'); if(zi)zi.value=zip;
-      renderMain();renderLocal(t,zip);return;}
+      renderToday();renderLocal(t,zip);return;}
   }
   curTap=null;curZip=null;
-  renderMain();
+  renderToday();
   const el=document.getElementById('local-body'); if(el){el.hidden=true;el.innerHTML='';}
 }
-/* an anchor into JS-built content (#lr-snow, #snowin-colorado) can only be
+/* an anchor into JS-built content (#lr-powell, #snowin-colorado) can only be
    honoured once that content exists */
 function scrollToHashOnce(){
   const h=location.hash.replace(/^#/,'');
-  if(PAGE==='report'&&/(^|&)m=/.test(h)){const p=document.getElementById('player');if(p&&p.scrollIntoView)p.scrollIntoView({block:'start'});return;}
   if(!h||/^\d{5}$/.test(h)||/=/.test(h))return;
   const t=document.getElementById(h)||(h.startsWith('snowin-')&&document.getElementById('lr-snowin'));
   if(t&&t.scrollIntoView)t.scrollIntoView({block:'start'});
 }
-if(PAGE==='today'||PAGE==='how'){
+if(PAGE==='today'){
   wireZip();
   window.addEventListener('popstate',syncFromHash);
   window.addEventListener('cw-live',ev=>{
@@ -956,19 +585,18 @@ if(PAGE==='today'||PAGE==='how'){
     if(!d.gages&&!d.reservoirs){
       /* nothing came: Today says so instead of showing yesterday as today */
       liveState='failed';
-      if(PAGE==='today')renderToday();
+      renderToday();
       return;
     }
     liveState='ok';
     /* remember which table views the reader opened, restore them after */
     const open=[...document.querySelectorAll('details.lr-table[open]')]
       .map(x=>x.id).filter(Boolean);
-    renderMain();
+    renderToday();
     if(curTap)renderLocal(curTap,curZip);
     open.forEach(id=>{const x=document.getElementById(id);if(x)x.setAttribute('open','');});
   });
   syncFromHash();
-}else if(PAGE==='report')renderReport();
-else if(PAGE==='longview')renderLongView();
+}else if(PAGE==='graphs')renderGraphs();
 scrollToHashOnce();
 })();
